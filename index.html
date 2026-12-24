@@ -3,33 +3,57 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Do Dost Chat</title>
 <style>
+html,body{overscroll-behavior:none;overflow:hidden}
 body{margin:0;background:#0e0e12;color:#f1f0f7;font:16px system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;max-width:560px;margin-inline:auto}
-form{display:flex;gap:8px;padding:12px}
+form{display:flex;gap:6px;padding:12px}
+#send button{padding:12px 10px}
+audio{display:block;width:230px;max-width:100%}
 #login{flex-direction:column;margin:auto 0}
 [hidden]{display:none!important}
 input{flex:1;min-width:0;background:#1a1a21;color:inherit;border:1px solid #2c2c36;border-radius:12px;padding:12px;font:inherit}
 button{background:#8b5cf6;color:#fff;border:0;border-radius:12px;padding:12px 16px;font:inherit}
 header{display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid #2c2c36}
 #chat{flex:1;display:flex;flex-direction:column;min-height:0}
-#list{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
-.m{background:#1a1a21;border-radius:14px;padding:8px 12px;max-width:80%;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
+#list{flex:1;min-height:0;overscroll-behavior:contain;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.m{flex-shrink:0;background:#1a1a21;border-radius:14px;padding:8px 12px;max-width:80%;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
 .me{align-self:flex-end;background:#5b3fb0}
 .m img{display:block;max-width:100%;border-radius:8px}
 small{display:block;opacity:.6;font-size:11px}
 #err{color:#fb923c;padding:0 12px}
+#call{position:fixed;inset:0;background:#000;z-index:5;display:flex;flex-direction:column}
+#remote{flex:1;min-height:0;width:100%;object-fit:contain}
+#local{position:absolute;right:12px;top:12px;width:28%;max-width:150px;border-radius:12px;transform:scaleX(-1)}
+#bar{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;padding:16px}
+#status{width:100%;text-align:center}
+#hang{background:#dc2626}
+#accept{background:#16a34a}
+#viewer{position:fixed;inset:0;background:#000;z-index:6;display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;overflow:auto;display:flex;touch-action:pan-x pan-y}
+#big{margin:auto;flex-shrink:0}
+#tools{display:flex;gap:8px;justify-content:center;padding:12px}
+#save{background:#16a34a;color:#fff;border-radius:12px;padding:12px 16px;text-decoration:none}
 </style>
 
 <form id="login">
   <h2>🔒 Do Dost Chat</h2>
-  <input id="code" type="password" placeholder="Secret code (kam se kam 16 characters)" minlength="16" required autocomplete="off">
+  <input id="code" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 digit password" title="6 ank likho" required autocomplete="off">
   <button>Chat kholo</button>
 </form>
 <div id="err"></div>
 
 <div id="chat" hidden>
-  <header><b>Private chat</b><span><button id="clear">Sab delete</button> <button id="lock">Lock</button></span></header>
+  <header><b>Private chat</b><span><button id="video" aria-label="Video call">📹</button> <button id="clear">Sab delete</button> <button id="lock">Lock</button></span></header>
+  <div id="call" hidden>
+    <video id="remote" autoplay playsinline></video>
+    <video id="local" autoplay playsinline muted></video>
+    <div id="bar"><span id="status"></span><button id="accept" hidden>Uthao</button><button id="hang">Kaato</button></div>
+  </div>
+  <div id="viewer" hidden>
+    <div id="stage"><img id="big" alt="Photo"></div>
+    <div id="tools"><button id="out" aria-label="Chhota karo">➖</button><button id="in" aria-label="Zoom karo">➕</button><a id="save">⬇ Save</a><button id="close">✕ Band</button></div>
+  </div>
   <div id="list"></div>
-  <form id="send"><button type="button" id="photo" aria-label="Photo bhejo">📷</button><input type="file" id="file" accept="image/*" hidden><input id="text" placeholder="Message likho" autocomplete="off" maxlength="2000"><button>Bhejo</button></form>
+  <form id="send"><button type="button" id="photo" aria-label="Photo bhejo">📷</button><input type="file" id="file" accept="image/*" hidden><button type="button" id="mic" aria-label="Voice message">🎤</button><input id="text" placeholder="Message likho" autocomplete="off" maxlength="2000"><button>Bhejo</button></form>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -50,6 +74,8 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 let key, msgs, uid, stop;
 
 const b64 = a => { const u = new Uint8Array(a); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+const CALL = "\u0001CALL:"; // video call ka signal (yeh bhi encrypted)
+const AUD = "\u0001AUD:"; // voice message ki pehchaan
 const IMG = "\u0001IMG:"; // photo wale message ki pehchaan
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
@@ -70,33 +96,63 @@ async function openText(m) {
   return dec.decode(await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64(m.iv)}, key, unb64(m.data)));
 }
 
+// Upar purane message padh rahe ho to screen neeche na bhaage
+let atBottom = true;
+const toBottom = () => { if (atBottom) $("list").scrollTop = $("list").scrollHeight; };
+const bubbles = new Map();
+let turn = 0;
+function bubble(r) {
+  const el = document.createElement("div");
+  el.className = "m" + (r.mine ? " me" : "");
+  if (r.text.startsWith(IMG + "data:image/jpeg;base64,")) {
+    const img = new Image();
+    img.alt = "Photo";
+    img.onload = toBottom;
+    img.onclick = () => openPhoto(img.src);
+    img.src = r.text.slice(IMG.length);
+    el.append(img);
+  } else if (r.text.startsWith(AUD + "data:audio/")) {
+    const au = document.createElement("audio");
+    au.controls = true;
+    au.src = r.text.slice(AUD.length);
+    el.append(au);
+  } else el.textContent = r.text;
+  const t = document.createElement("small");
+  t.textContent = new Date(r.at).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+  el.append(t);
+  return el;
+}
 async function show(snap) {
-  const rows = [];
+  const mine = ++turn, rows = [];
   for (const d of snap.docs) {
     const m = d.data(), at = m.at ? m.at.toMillis() : Date.now();
     if (Date.now() - at > DELETE_AFTER) { d.ref.delete(); continue; }
-    try { rows.push({text: await openText(m), mine: m.uid === uid, at}); } catch (e) {}
+    try {
+      const text = await openText(m);
+      if (!text.startsWith(CALL)) { rows.push({id: m.iv, text, mine: m.uid === uid, at}); continue; }
+      if (Date.now() - at > 120000) d.ref.delete();
+      else if (m.uid !== uid && !handled.has(m.iv)) {
+        handled.add(m.iv);
+        onSignal(JSON.parse(text.slice(CALL.length)), at, d.ref);
+      }
+    } catch (e) {}
   }
-  $("list").replaceChildren(...rows.map(r => {
-    const el = document.createElement("div");
-    el.className = "m" + (r.mine ? " me" : "");
-    if (r.text.startsWith(IMG + "data:image/jpeg;base64,")) {
-      const img = new Image();
-      img.alt = "Photo";
-      img.onload = () => $("list").scrollTop = $("list").scrollHeight;
-      img.src = r.text.slice(IMG.length);
-      el.append(img);
-    } else el.textContent = r.text;
-    const t = document.createElement("small");
-    t.textContent = new Date(r.at).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
-    el.append(t);
-    return el;
-  }));
-  $("list").scrollTop = $("list").scrollHeight;
+  if (mine !== turn || !key) return;
+  const list = $("list");
+  atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  const keep = new Set(rows.map(r => r.id));
+  for (const [id, el] of bubbles) if (!keep.has(id)) { el.remove(); bubbles.delete(id); }
+  rows.forEach((r, i) => {
+    if (!bubbles.has(r.id)) bubbles.set(r.id, bubble(r));
+    const el = bubbles.get(r.id);
+    if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null);
+  });
+  toBottom();
 }
 
 $("login").onsubmit = async e => {
   e.preventDefault();
+  if (/^(\d)\1{5}$|^123456$|^654321$/.test($("code").value)) { $("err").textContent = "Yeh password bahut aasaan hai, doosra chuno."; return; }
   $("err").textContent = "Khul raha hai...";
   try {
     if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
@@ -155,14 +211,180 @@ $("file").onchange = async () => {
     $("err").textContent = "";
   } catch (x) { $("err").textContent = "Photo nahi gayi: " + x.message; }
 };
+// Voice message: zyada se zyada 60 second
+let rec = null, asking = false;
+$("mic").onclick = async () => {
+  if (rec) { rec.stop(); return; }
+  if (asking) return;
+  asking = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    if (!key) { stream.getTracks().forEach(t => t.stop()); return; }
+    const r = new MediaRecorder(stream, {audioBitsPerSecond: 24000}), parts = [];
+    const timer = setTimeout(() => r.state !== "inactive" && r.stop(), 60000);
+    r.ondataavailable = e => parts.push(e.data);
+    r.onstop = async () => {
+      clearTimeout(timer);
+      stream.getTracks().forEach(t => t.stop());
+      rec = null; $("mic").textContent = "🎤";
+      if (r.cancelled || !key) return;
+      $("err").textContent = "Voice ja rahi hai...";
+      try {
+        const type = r.mimeType.split(";")[0] || "audio/webm";
+        const url = "data:" + type + ";base64," + b64(await new Blob(parts).arrayBuffer());
+        if (url.length > 600000) throw new Error("Voice bahut lambi hai.");
+        await msgs.add({...await lockText(AUD + url), uid, at: firebase.firestore.FieldValue.serverTimestamp()});
+        $("err").textContent = "";
+      } catch (x) { $("err").textContent = "Voice nahi gayi: " + x.message; }
+    };
+    rec = r; r.start();
+    $("mic").textContent = "⏹";
+    $("err").textContent = "Record ho raha hai. Bhejne ke liye ⏹ dabao.";
+  } catch (x) { $("err").textContent = "Mic ki permission do: " + x.message; }
+  finally { asking = false; }
+};
+// ---- Video call (WebRTC) ----
+let call = null;
+const handled = new Set();
+const post = async t => { const to = msgs, sealed = await lockText(t); return to.add({...sealed, uid, at: firebase.firestore.FieldValue.serverTimestamp()}); };
+const signal = o => post(CALL + JSON.stringify(o)).catch(x => $("err").textContent = x.message);
+
+function showCall(status, incoming) {
+  $("status").textContent = status;
+  $("accept").hidden = !incoming;
+  $("call").hidden = false;
+}
+function endCall(tell) {
+  if (!call) return;
+  const c = call; call = null;
+  clearTimeout(c.timer);
+  if (tell && key) signal({t:"end", id:c.id});
+  if (c.stream) c.stream.getTracks().forEach(t => t.stop());
+  if (c.pc) c.pc.close();
+  $("remote").srcObject = $("local").srcObject = null;
+  $("call").hidden = true;
+}
+async function connect(c) {
+  const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}, audio:true});
+  if (call !== c) { stream.getTracks().forEach(t => t.stop()); return false; }
+  c.stream = stream;
+  c.pc = new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+  stream.getTracks().forEach(t => c.pc.addTrack(t, stream));
+  $("local").srcObject = stream;
+  c.pc.ontrack = e => $("remote").srcObject = e.streams[0];
+  c.pc.onconnectionstatechange = () => {
+    if (call !== c) return;
+    const st = c.pc.connectionState;
+    if (st === "connected") { clearTimeout(c.timer); $("status").textContent = "Call chal rahi hai"; }
+    if (st === "failed") { endCall(true); $("err").textContent = "Call connect nahi hui. Wi-Fi par try karo."; }
+  };
+  return true;
+}
+// network ke raaste jama hone ka thoda wait
+const gathered = pc => new Promise(done => {
+  if (pc.iceGatheringState === "complete") return done();
+  pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && done());
+  setTimeout(done, 3000);
+});
+function giveUp(c, why) {
+  c.timer = setTimeout(() => { if (call === c) { endCall(true); $("err").textContent = why; } }, 60000);
+}
+function callFailed(c, x) {
+  if (call !== c) return;
+  endCall(true);
+  $("err").textContent = "Camera/mic ki permission do: " + x.message;
+}
+$("video").onclick = async () => {
+  if (call || rec) return;
+  const c = call = {id: crypto.randomUUID()};
+  showCall("Call lag rahi hai...");
+  try {
+    if (!await connect(c)) return;
+    await c.pc.setLocalDescription(await c.pc.createOffer());
+    await gathered(c.pc);
+    if (call !== c) return;
+    await signal({t:"offer", id:c.id, sdp:c.pc.localDescription.sdp});
+    giveUp(c, "Dost ne call nahi uthayi.");
+  } catch (x) { callFailed(c, x); }
+};
+async function onSignal(o, at, ref) {
+  if (o.t === "offer") {
+    if (call || Date.now() - at > 60000) return;
+    call = {id:o.id, offer:o.sdp};
+    giveUp(call, "Missed video call.");
+    showCall("📹 Dost ki video call aa rahi hai", true);
+  } else if (call && call.id === o.id) {
+    if (o.t === "answer" && call.pc) {
+      showCall("Jud raha hai...");
+      call.pc.setRemoteDescription({type:"answer", sdp:o.sdp}).catch(() => {});
+    }
+    if (o.t === "end") endCall(false);
+    ref.delete();
+  }
+}
+$("accept").onclick = async () => {
+  const c = call;
+  if (!c || c.pc || c.busy) return;
+  if (rec) { rec.cancelled = true; rec.stop(); }
+  c.busy = true;
+  showCall("Jud raha hai...");
+  try {
+    if (!await connect(c)) return;
+    await c.pc.setRemoteDescription({type:"offer", sdp:c.offer});
+    await c.pc.setLocalDescription(await c.pc.createAnswer());
+    await gathered(c.pc);
+    if (call === c) await signal({t:"answer", id:c.id, sdp:c.pc.localDescription.sdp});
+  } catch (x) { callFailed(c, x); }
+};
+$("hang").onclick = () => { endCall(true); if (document.hidden) lockApp(); };
+// ---- Photo bada karke dekhna, zoom aur save ----
+let zoom = 1, fit = 0, pinch = 0;
+function setZoom(z) {
+  const st = $("stage"), old = zoom;
+  zoom = Math.min(5, Math.max(1, z));
+  const cx = st.scrollLeft + st.clientWidth / 2, cy = st.scrollTop + st.clientHeight / 2;
+  $("big").style.width = fit * zoom + "px";
+  st.scrollLeft = cx * zoom / old - st.clientWidth / 2;
+  st.scrollTop = cy * zoom / old - st.clientHeight / 2;
+}
+function openPhoto(src) {
+  const big = $("big");
+  $("viewer").hidden = false;
+  big.onload = () => {
+    const st = $("stage");
+    fit = Math.min(st.clientWidth, st.clientHeight * big.naturalWidth / big.naturalHeight);
+    zoom = 1; big.style.width = fit + "px";
+  };
+  big.src = src;
+  $("save").href = src;
+  $("save").download = "photo-" + Date.now() + ".jpg";
+}
+function closePhoto() {
+  $("viewer").hidden = true;
+  $("big").removeAttribute("src");
+  $("save").removeAttribute("href");
+}
+$("close").onclick = closePhoto;
+$("in").onclick = () => setZoom(zoom * 1.5);
+$("out").onclick = () => setZoom(zoom / 1.5);
+$("big").ondblclick = () => setZoom(zoom > 1 ? 1 : 2.5);
+const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+$("stage").addEventListener("touchstart", e => { if (e.touches.length === 2) pinch = gap(e.touches); }, {passive:true});
+$("stage").addEventListener("touchmove", e => {
+  if (e.touches.length !== 2 || !pinch) return;
+  e.preventDefault();
+  const now = gap(e.touches);
+  setZoom(zoom * now / pinch);
+  pinch = now;
+}, {passive:false});
 $("clear").onclick = async () => {
   if ($("clear").textContent !== "Pakka?") { $("clear").textContent = "Pakka?"; setTimeout(() => $("clear").textContent = "Sab delete", 3000); return; }
   (await msgs.get()).docs.forEach(d => d.ref.delete());
 };
-function lockApp() { if (stop) stop(); key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
+function lockApp() { closePhoto(); endCall(true); handled.clear(); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
 $("lock").onclick = lockApp;
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { if (key && !picking) lockApp(); }
+  if (document.hidden) { if (key && !picking && !call) lockApp(); }
   else if (picking) { if (key && Date.now() - picking > 120000) lockApp(); picking = 0; }
 });
 </script>
