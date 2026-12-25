@@ -44,12 +44,17 @@ header{flex-wrap:wrap;gap:8px}
 #friends input{flex:none}
 #people{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
 #people button{background:#1a1a21;text-align:left;flex-shrink:0}
+#passRow{display:flex;gap:6px}
+#passRow input{min-width:0;flex:1}
+#eye{background:#2c2c36}
+#delBox{display:flex;flex-direction:column;gap:8px}
+#delYes{background:#dc2626}
 </style>
 
 <form id="auth" class="screen">
   <h2>🔒 Do Dost Chat</h2>
   <input id="userid" placeholder="ID (jaise sameer_07)" autocapitalize="none" autocomplete="off" maxlength="20" required>
-  <input id="pass" type="password" placeholder="Password (kam se kam 6)" minlength="6" autocomplete="off" required>
+  <div id="passRow"><input id="pass" type="password" placeholder="Password (kam se kam 6)" minlength="6" autocomplete="off" autocapitalize="none" spellcheck="false" required><button type="button" id="eye" aria-label="Password dikhao">👁️</button></div>
   <button id="loginBtn">Login</button>
   <button type="button" id="signup" class="link">Nayi ID banao</button>
 </form>
@@ -58,7 +63,13 @@ header{flex-wrap:wrap;gap:8px}
   <p id="who"></p>
   <input id="search" placeholder="Naam dhoondo" autocomplete="off">
   <div id="people"></div>
-  <button id="logout" class="link">Logout</button>
+  <button id="logout">Logout</button>
+  <button id="askDelete" class="link">Meri ID delete karo</button>
+  <div id="delBox" hidden>
+    <p>ID, naam aur aapki saari chats hamesha ke liye mit jayengi. Confirm karne ke liye password likho.</p>
+    <input id="delPass" type="password" placeholder="Password" autocomplete="off">
+    <button id="delYes">Haan, delete karo</button> <button id="delNo">Nahi</button>
+  </div>
 </div>
 <div id="err"></div>
 
@@ -374,7 +385,7 @@ $("clear").onclick = async () => {
 function leaveChat() { closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); stop = null; bubbles.clear(); key = msgs = null; $("list").replaceChildren(); $("err").textContent = ""; }
 function lockApp() {
   leaveChat();
-  me = priv = null; people = []; $("people").replaceChildren(); $("pass").value = "";
+  me = priv = null; people = []; closeDelete(); $("people").replaceChildren(); $("pass").value = ""; hidePass(true);
   firebase.auth().signOut();
   screen("auth");
 }
@@ -433,7 +444,7 @@ async function enter(create) {
                           : await auth.signInWithEmailAndPassword(id + MAIL, secret);
     uid = result.user.uid;
     priv = await loadKeys(id, password);
-    me = id; $("pass").value = ""; $("search").value = "";
+    me = id; $("pass").value = ""; hidePass(true); $("search").value = "";
     $("who").textContent = "Aapki ID: " + id;
     screen("friends");
     await loadPeople();
@@ -443,9 +454,51 @@ async function enter(create) {
     $("err").textContent = known[e.code] || e.message;
   } finally { working = false; }
 }
+function hidePass(hide) {
+  $("pass").type = hide ? "password" : "text";
+  $("eye").textContent = hide ? "👁️" : "🙈";
+  $("eye").setAttribute("aria-label", hide ? "Password dikhao" : "Password chhupao");
+}
+$("eye").onclick = () => hidePass($("pass").type === "text");
 $("auth").onsubmit = e => { e.preventDefault(); enter(false); };
 $("signup").onclick = () => enter(true);
 $("logout").onclick = lockApp;
+
+// ---- Apni ID delete karna ----
+function closeDelete() { $("delBox").hidden = true; $("delPass").value = ""; }
+$("askDelete").onclick = () => { $("delBox").hidden = false; $("delPass").focus(); };
+$("delNo").onclick = closeDelete;
+$("delYes").onclick = async () => {
+  const password = $("delPass").value, id = me, mine = uid;
+  if (working || !id || !password) return;
+  working = true;
+  $("err").textContent = "Delete ho raha hai...";
+  try {
+    const user = firebase.auth().currentUser;
+    const secret = await passKey(password, enc.encode("login|" + id), "login");
+    await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(id + MAIL, secret));
+    // pehle saari chats ke messages, phir naam aur chaabi, aakhir mein login
+    await loadPeople();
+    for (const p of people) {
+      const room = db().collection("rooms").doc([mine, p.id].sort().join("_"));
+      if (!(await room.get()).exists) continue;
+      const all = await room.collection("messages").get();
+      await Promise.all(all.docs.map(d => d.ref.delete()));
+    }
+    const batch = db().batch();
+    batch.delete(db().collection("users").doc(mine));
+    batch.delete(db().collection("keys").doc(mine));
+    await batch.commit();
+    await user.delete();
+    working = false;
+    lockApp();
+    $("userid").value = "";
+    $("err").textContent = "ID delete ho gayi.";
+  } catch (e) {
+    const wrong = ["auth/invalid-credential","auth/wrong-password","auth/invalid-login-credentials"].includes(e.code);
+    $("err").textContent = wrong ? "Password galat hai." : "Delete nahi hua: " + e.message;
+  } finally { working = false; }
+};
 
 async function loadPeople() {
   const snap = await db().collection("users").orderBy("name").get();
