@@ -1,0 +1,452 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Do Dost Chat</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0e0e12">
+<style>
+html,body{overscroll-behavior:none;overflow:hidden}
+body{margin:0;background:#0e0e12;color:#f1f0f7;font:16px system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;max-width:560px;margin-inline:auto}
+form{display:flex;gap:6px;padding:12px}
+#send button{padding:12px 10px}
+audio{display:block;width:230px;max-width:100%}
+#login{flex-direction:column;margin:auto 0}
+[hidden]{display:none!important}
+input{flex:1;min-width:0;background:#1a1a21;color:inherit;border:1px solid #2c2c36;border-radius:12px;padding:12px;font:inherit}
+button{background:#8b5cf6;color:#fff;border:0;border-radius:12px;padding:12px 16px;font:inherit}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid #2c2c36}
+#chat{flex:1;display:flex;flex-direction:column;min-height:0}
+#list{flex:1;min-height:0;overscroll-behavior:contain;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.m{flex-shrink:0;background:#1a1a21;border-radius:14px;padding:8px 12px;max-width:80%;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:#5b3fb0}
+.m img{display:block;max-width:100%;border-radius:8px}
+small{display:block;opacity:.6;font-size:11px}
+#err{color:#fb923c;padding:0 12px}
+#call{position:fixed;inset:0;background:#000;z-index:5;display:flex;flex-direction:column}
+#remote{flex:1;min-height:0;width:100%;object-fit:contain}
+#local{position:absolute;right:12px;top:12px;width:28%;max-width:150px;border-radius:12px;transform:scaleX(-1)}
+#bar{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;padding:16px}
+#status,#info{width:100%;text-align:center}
+#info{font-size:12px;opacity:.7}
+#remote,#local{background:#111}
+#hang{background:#dc2626}
+#accept{background:#16a34a}
+#viewer{position:fixed;inset:0;background:#000;z-index:6;display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;overflow:auto;display:flex;touch-action:pan-x pan-y}
+#big{margin:auto;flex-shrink:0}
+#tools{display:flex;gap:8px;justify-content:center;padding:12px}
+#save{background:#16a34a;color:#fff;border-radius:12px;padding:12px 16px;text-decoration:none}
+#passRow{display:flex;gap:6px}
+#passRow input{min-width:0;flex:1}
+#eye{background:#2c2c36}
+</style>
+
+<form id="login">
+  <h2 id="title">🔒 Password banao</h2>
+  <div id="passRow"><input id="code" type="password" placeholder="Password (kam se kam 6)" minlength="6" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" required><button type="button" id="eye" aria-label="Password dikhao">👁️</button></div>
+  <button id="open">Chat kholo</button>
+</form>
+<div id="err"></div>
+
+<div id="chat" hidden>
+  <header><b>Private chat</b><span><button id="video" aria-label="Video call">📹</button> <button id="clear">Sab delete</button> <button id="lock">Lock</button></span></header>
+  <div id="call" hidden>
+    <video id="remote" autoplay playsinline></video>
+    <video id="local" autoplay playsinline muted></video>
+    <div id="bar"><span id="status"></span><span id="info"></span><button id="play" hidden>▶ Video aur awaaz chalao</button><button id="accept" hidden>Uthao</button><button id="hang">Kaato</button></div>
+  </div>
+  <div id="viewer" hidden>
+    <div id="stage"><img id="big" alt="Photo"></div>
+    <div id="tools"><button id="out" aria-label="Chhota karo">➖</button><button id="in" aria-label="Zoom karo">➕</button><a id="save">⬇ Save</a><button id="close">✕ Band</button></div>
+  </div>
+  <div id="list"></div>
+  <form id="send"><button type="button" id="photo" aria-label="Photo bhejo">📷</button><input type="file" id="file" accept="image/*" hidden><button type="button" id="mic" aria-label="Voice message">🎤</button><input id="text" placeholder="Message likho" autocomplete="off" maxlength="2000"><button>Bhejo</button></form>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script>
+// 👇 Yahan apne Firebase project ka config paste karo
+const firebaseConfig = {
+  apiKey: "AIzaSyD-zq20adCg_4BQTCVUl9i_19ufFm_HblM",
+  authDomain: "dosti-chat-e2a04.firebaseapp.com",
+  projectId: "dosti-chat-e2a04",
+  appId: "1:294001602324:web:bb34d975efae401b091c01"
+};
+// Mobile data par call ke liye relay (TURN) server ka link yahan aata hai
+const TURN_URL = "";
+const DELETE_AFTER = 24 * 60 * 60 * 1000; // 24 ghante
+
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+let key, msgs, uid, stop;
+
+const b64 = a => { const u = new Uint8Array(a); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+const CALL = "\u0001CALL:"; // video call ka signal (yeh bhi encrypted)
+const AUD = "\u0001AUD:"; // voice message ki pehchaan
+const IMG = "\u0001IMG:"; // photo wale message ki pehchaan
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+// Secret code se room ID aur encryption key banti hai. Code server par kabhi nahi jata.
+async function derive(code) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(code), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2", salt:enc.encode("do-dost-chat-v1"), iterations:600000, hash:"SHA-256"}, base, 512);
+  const room = [...new Uint8Array(bits.slice(0,32))].map(x => x.toString(16).padStart(2,"0")).join("");
+  const k = await crypto.subtle.importKey("raw", bits.slice(32), "AES-GCM", false, ["encrypt","decrypt"]);
+  return {room, k};
+}
+async function lockText(t) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, enc.encode(t));
+  return {iv:b64(iv), data:b64(data)};
+}
+async function openText(m) {
+  return dec.decode(await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64(m.iv)}, key, unb64(m.data)));
+}
+
+// Upar purane message padh rahe ho to screen neeche na bhaage
+let atBottom = true;
+const toBottom = () => { if (atBottom) $("list").scrollTop = $("list").scrollHeight; };
+const bubbles = new Map();
+let turn = 0;
+function bubble(r) {
+  const el = document.createElement("div");
+  el.className = "m" + (r.mine ? " me" : "");
+  if (r.text.startsWith(IMG + "data:image/jpeg;base64,")) {
+    const img = new Image();
+    img.alt = "Photo";
+    img.onload = toBottom;
+    img.onclick = () => openPhoto(img.src);
+    img.src = r.text.slice(IMG.length);
+    el.append(img);
+  } else if (r.text.startsWith(AUD + "data:audio/")) {
+    const au = document.createElement("audio");
+    au.controls = true;
+    au.src = r.text.slice(AUD.length);
+    el.append(au);
+  } else el.textContent = r.text;
+  const t = document.createElement("small");
+  t.textContent = new Date(r.at).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+  el.append(t);
+  return el;
+}
+async function show(snap) {
+  const mine = ++turn, rows = [];
+  for (const d of snap.docs) {
+    const m = d.data(), at = m.at ? m.at.toMillis() : Date.now();
+    if (Date.now() - at > DELETE_AFTER) { d.ref.delete(); continue; }
+    try {
+      const text = await openText(m);
+      if (!text.startsWith(CALL)) { rows.push({id: m.iv, text, mine: m.uid === uid, at}); continue; }
+      if (Date.now() - at > 120000) d.ref.delete();
+      else if (m.uid !== uid && !handled.has(m.iv)) {
+        handled.add(m.iv);
+        onSignal(JSON.parse(text.slice(CALL.length)), at, d.ref);
+      }
+    } catch (e) {}
+  }
+  if (mine !== turn || !key) return;
+  const list = $("list");
+  atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  const keep = new Set(rows.map(r => r.id));
+  for (const [id, el] of bubbles) if (!keep.has(id)) { el.remove(); bubbles.delete(id); }
+  rows.forEach((r, i) => {
+    if (!bubbles.has(r.id)) bubbles.set(r.id, bubble(r));
+    const el = bubbles.get(r.id);
+    if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null);
+  });
+  toBottom();
+}
+
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const password = $("code").value;
+  if (/^(.)\1+$|^123456$|^654321$/.test(password)) { $("err").textContent = "Yeh password bahut aasaan hai, doosra chuno."; return; }
+  if (first && first !== password) { resetForm(); $("err").textContent = "Dono match nahi hue. Phir se likho."; return; }
+  $("err").textContent = "Khul raha hai...";
+  try {
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    uid = (await firebase.auth().signInAnonymously()).user.uid;
+    const d = await derive(password);
+    key = d.k;
+    const db = firebase.firestore(), room = db.collection("rooms").doc(d.room);
+    // Naya password ho to do baar likhwate hain, taaki galti se alag chat na bane
+    if (!first && !(await room.get()).exists) {
+      first = password; key = null; $("code").value = "";
+      $("title").textContent = "Naya password: dobara likho";
+      $("err").textContent = "";
+      return;
+    }
+    // Sirf pehle 2 log is room ke member ban sakte hain
+    await db.runTransaction(async tx => {
+      const s = await tx.get(room);
+      const members = s.exists ? s.data().members : [];
+      if (members.includes(uid)) return;
+      if (members.length >= 2) throw new Error("Is room mein pehle se 2 log hain.");
+      tx.set(room, {members: [...members, uid]});
+    });
+    msgs = room.collection("messages");
+    stop = msgs.orderBy("at").onSnapshot(show, x => $("err").textContent = x.message);
+    resetForm(); $("err").textContent = "";
+    $("login").hidden = true; $("chat").hidden = false;
+  } catch (x) { $("err").textContent = x.message; }
+};
+let first = "";
+function hidePass(hide) { $("code").type = hide ? "password" : "text"; $("eye").textContent = hide ? "👁️" : "🙈"; }
+function resetForm() { first = ""; $("code").value = ""; hidePass(true); $("title").textContent = "🔒 Password banao"; }
+$("eye").onclick = () => hidePass($("code").type === "text");
+$("send").onsubmit = async e => {
+  e.preventDefault();
+  const t = $("text").value.trim();
+  if (!t) return;
+  $("text").value = "";
+  try { await msgs.add({...await lockText(t), uid, at: firebase.firestore.FieldValue.serverTimestamp()}); }
+  catch (x) { $("err").textContent = x.message; $("text").value = t; }
+};
+// Photo chhoti karke bhejte hain, kyunki ek message 1 MB se bada nahi ho sakta
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const c = document.createElement("canvas");
+  for (let max = 1280; max >= 320; max = Math.round(max * 0.75)) {
+    const f = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    c.width = Math.max(1, Math.round(bmp.width * f)); c.height = Math.max(1, Math.round(bmp.height * f));
+    const x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(bmp, 0, 0, c.width, c.height);
+    const url = c.toDataURL("image/jpeg", 0.7);
+    if (url.length < 500000) return url;
+  }
+  throw new Error("Photo bahut badi hai.");
+}
+// Gallery kholte waqt app lock na ho
+let picking = 0;
+$("photo").onclick = () => { picking = Date.now(); $("file").click(); };
+$("file").onchange = async () => {
+  const f = $("file").files[0];
+  $("file").value = "";
+  if (!f || !key) return;
+  $("err").textContent = "Photo ja rahi hai...";
+  try {
+    const sealed = await lockText(IMG + await shrink(f));
+    await msgs.add({...sealed, uid, at: firebase.firestore.FieldValue.serverTimestamp()});
+    $("err").textContent = "";
+  } catch (x) { $("err").textContent = "Photo nahi gayi: " + x.message; }
+};
+// Voice message: zyada se zyada 60 second
+let rec = null, asking = false;
+$("mic").onclick = async () => {
+  if (rec) { rec.stop(); return; }
+  if (asking) return;
+  asking = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    if (!key) { stream.getTracks().forEach(t => t.stop()); return; }
+    const r = new MediaRecorder(stream, {audioBitsPerSecond: 24000}), parts = [];
+    const timer = setTimeout(() => r.state !== "inactive" && r.stop(), 60000);
+    r.ondataavailable = e => parts.push(e.data);
+    r.onstop = async () => {
+      clearTimeout(timer);
+      stream.getTracks().forEach(t => t.stop());
+      rec = null; $("mic").textContent = "🎤";
+      if (r.cancelled || !key) return;
+      $("err").textContent = "Voice ja rahi hai...";
+      try {
+        const type = r.mimeType.split(";")[0] || "audio/webm";
+        const url = "data:" + type + ";base64," + b64(await new Blob(parts).arrayBuffer());
+        if (url.length > 600000) throw new Error("Voice bahut lambi hai.");
+        await msgs.add({...await lockText(AUD + url), uid, at: firebase.firestore.FieldValue.serverTimestamp()});
+        $("err").textContent = "";
+      } catch (x) { $("err").textContent = "Voice nahi gayi: " + x.message; }
+    };
+    rec = r; r.start();
+    $("mic").textContent = "⏹";
+    $("err").textContent = "Record ho raha hai. Bhejne ke liye ⏹ dabao.";
+  } catch (x) { $("err").textContent = "Mic ki permission do: " + x.message; }
+  finally { asking = false; }
+};
+// ---- Video call (WebRTC) ----
+let call = null;
+const handled = new Set();
+const post = async t => { const to = msgs, sealed = await lockText(t); return to.add({...sealed, uid, at: firebase.firestore.FieldValue.serverTimestamp()}); };
+const signal = o => post(CALL + JSON.stringify(o)).catch(x => $("err").textContent = x.message);
+
+function showCall(status, incoming) {
+  $("status").textContent = status;
+  $("accept").hidden = !incoming;
+  $("call").hidden = false;
+}
+function endCall(tell) {
+  if (!call) return;
+  const c = call; call = null;
+  clearTimeout(c.timer);
+  clearInterval(c.meter);
+  $("info").textContent = ""; $("play").hidden = true;
+  if (c.ref) c.ref.delete();
+  if (tell && key) signal({t:"end", id:c.id});
+  if (c.stream) c.stream.getTracks().forEach(t => t.stop());
+  if (c.pc) c.pc.close();
+  $("remote").srcObject = $("local").srcObject = null;
+  $("call").hidden = true;
+}
+async function connect(c) {
+  const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}, audio:true});
+  if (call !== c) { stream.getTracks().forEach(t => t.stop()); return false; }
+  c.stream = stream;
+  const iceServers = [{urls:"stun:stun.l.google.com:19302"}];
+  if (TURN_URL) {
+    try {
+      const r = await fetch(TURN_URL, {signal: AbortSignal.timeout(5000)});
+      if (r.ok) iceServers.push(...await r.json());
+    } catch (e) {} // relay na mile to bina relay ke koshish
+  }
+  if (call !== c) return false;
+  c.pc = new RTCPeerConnection({iceServers});
+  stream.getTracks().forEach(t => c.pc.addTrack(t, stream));
+  $("local").srcObject = stream;
+  c.pc.ontrack = e => { $("remote").srcObject = e.streams[0]; playRemote(); };
+  c.pc.onconnectionstatechange = () => {
+    if (call !== c) return;
+    const st = c.pc.connectionState;
+    if (st === "connected") { clearTimeout(c.timer); $("status").textContent = "Call chal rahi hai"; playRemote(); watch(c); }
+    if (st === "failed") { endCall(true); $("err").textContent = "Call connect nahi hui. Wi-Fi par try karo."; }
+  };
+  return true;
+}
+// Kuch phone video ko khud nahi chalate: tab button dikhao
+function playRemote() {
+  $("remote").play().then(() => $("play").hidden = true, e => { if (e.name === "NotAllowedError") $("play").hidden = false; });
+  $("local").play().catch(() => {});
+}
+$("play").onclick = $("remote").onclick = playRemote;
+// Har 2 second batao ki saamne se kitna data aa raha hai
+function watch(c) {
+  clearInterval(c.meter);
+  c.meter = setInterval(async () => {
+    if (call !== c) return clearInterval(c.meter);
+    let audio = 0, video = 0;
+    (await c.pc.getStats()).forEach(r => { if (r.type === "inbound-rtp") r.kind === "video" ? video += r.bytesReceived : audio += r.bytesReceived; });
+    if (call === c) $("info").textContent = "Aaya data: video " + Math.round(video / 1024) + " KB, awaaz " + Math.round(audio / 1024) + " KB";
+  }, 2000);
+}
+// network ke raaste jama hone ka thoda wait
+const gathered = pc => new Promise(done => {
+  if (pc.iceGatheringState === "complete") return done();
+  pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && done());
+  setTimeout(done, TURN_URL ? 6000 : 3000);
+});
+function giveUp(c, why) {
+  c.timer = setTimeout(() => { if (call === c) { endCall(true); $("err").textContent = why; } }, 60000);
+}
+function callFailed(c, x) {
+  if (call !== c) return;
+  endCall(true);
+  $("err").textContent = "Camera/mic ki permission do: " + x.message;
+}
+$("video").onclick = async () => {
+  if (call || rec) return;
+  const c = call = {id: crypto.randomUUID()};
+  showCall("Call lag rahi hai...");
+  try {
+    if (!await connect(c)) return;
+    await c.pc.setLocalDescription(await c.pc.createOffer());
+    await gathered(c.pc);
+    if (call !== c) return;
+    await signal({t:"offer", id:c.id, sdp:c.pc.localDescription.sdp});
+    giveUp(c, "Dost ne call nahi uthayi.");
+  } catch (x) { callFailed(c, x); }
+};
+async function onSignal(o, at, ref) {
+  if (o.t === "offer") {
+    if (call || Date.now() - at > 60000) return;
+    call = {id:o.id, offer:o.sdp, ref};
+    giveUp(call, "Missed video call.");
+    showCall("📹 Dost ki video call aa rahi hai", true);
+  } else if (call && call.id === o.id) {
+    if (o.t === "answer" && call.pc) {
+      showCall("Jud raha hai...");
+      call.pc.setRemoteDescription({type:"answer", sdp:o.sdp}).catch(() => {});
+    }
+    if (o.t === "end") endCall(false);
+    ref.delete();
+  }
+}
+$("accept").onclick = async () => {
+  const c = call;
+  if (!c || c.pc || c.busy) return;
+  if (rec) { rec.cancelled = true; rec.stop(); }
+  c.busy = true;
+  showCall("Jud raha hai...");
+  try {
+    if (!await connect(c)) return;
+    await c.pc.setRemoteDescription({type:"offer", sdp:c.offer});
+    await c.pc.setLocalDescription(await c.pc.createAnswer());
+    await gathered(c.pc);
+    if (call === c) await signal({t:"answer", id:c.id, sdp:c.pc.localDescription.sdp});
+  } catch (x) { callFailed(c, x); }
+};
+$("hang").onclick = () => { endCall(true); if (document.hidden) lockApp(); };
+// ---- Photo bada karke dekhna, zoom aur save ----
+let zoom = 1, fit = 0, pinch = 0;
+function setZoom(z) {
+  const st = $("stage"), old = zoom;
+  zoom = Math.min(5, Math.max(1, z));
+  const cx = st.scrollLeft + st.clientWidth / 2, cy = st.scrollTop + st.clientHeight / 2;
+  $("big").style.width = fit * zoom + "px";
+  st.scrollLeft = cx * zoom / old - st.clientWidth / 2;
+  st.scrollTop = cy * zoom / old - st.clientHeight / 2;
+}
+function openPhoto(src) {
+  const big = $("big");
+  $("viewer").hidden = false;
+  big.onload = () => {
+    const st = $("stage");
+    fit = Math.min(st.clientWidth, st.clientHeight * big.naturalWidth / big.naturalHeight);
+    zoom = 1; big.style.width = fit + "px";
+  };
+  big.src = src;
+  $("save").href = src;
+  $("save").download = "photo-" + Date.now() + ".jpg";
+}
+function closePhoto() {
+  $("viewer").hidden = true;
+  $("big").removeAttribute("src");
+  $("save").removeAttribute("href");
+}
+$("close").onclick = closePhoto;
+$("in").onclick = () => setZoom(zoom * 1.5);
+$("out").onclick = () => setZoom(zoom / 1.5);
+$("big").ondblclick = () => setZoom(zoom > 1 ? 1 : 2.5);
+const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+$("stage").addEventListener("touchstart", e => { if (e.touches.length === 2) pinch = gap(e.touches); }, {passive:true});
+$("stage").addEventListener("touchmove", e => {
+  if (e.touches.length !== 2 || !pinch) return;
+  e.preventDefault();
+  const now = gap(e.touches);
+  setZoom(zoom * now / pinch);
+  pinch = now;
+}, {passive:false});
+$("clear").onclick = async () => {
+  if ($("clear").textContent !== "Pakka?") { $("clear").textContent = "Pakka?"; setTimeout(() => $("clear").textContent = "Sab delete", 3000); return; }
+  (await msgs.get()).docs.forEach(d => d.ref.delete());
+};
+function lockApp() { resetForm(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
+$("lock").onclick = lockApp;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { if (key && !picking && !call) lockApp(); }
+  else if (picking) { if (key && Date.now() - picking > 120000) lockApp(); picking = 0; }
+});
+
+// App khulte hi camera aur mic ki permission maango (pehli baar)
+(async () => {
+  try {
+    const q = n => navigator.permissions.query({name:n}).then(p => p.state, () => "prompt");
+    if (await q("camera") === "granted" && await q("microphone") === "granted") return;
+    const s = await navigator.mediaDevices.getUserMedia({video:true, audio:true});
+    s.getTracks().forEach(t => t.stop()); // sirf permission chahiye, camera turant band
+  } catch (e) {
+    $("err").textContent = "Camera aur mic ki permission Allow karo, warna voice aur video call nahi chalegi.";
+  }
+})();
+</script>
