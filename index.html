@@ -24,7 +24,9 @@ small{display:block;opacity:.6;font-size:11px}
 #remote{flex:1;min-height:0;width:100%;object-fit:contain}
 #local{position:absolute;right:12px;top:12px;width:28%;max-width:150px;border-radius:12px;transform:scaleX(-1)}
 #bar{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;padding:16px}
-#status{width:100%;text-align:center}
+#status,#info{width:100%;text-align:center}
+#info{font-size:12px;opacity:.7}
+#remote,#local{background:#111}
 #hang{background:#dc2626}
 #accept{background:#16a34a}
 #viewer{position:fixed;inset:0;background:#000;z-index:6;display:flex;flex-direction:column}
@@ -49,7 +51,7 @@ small{display:block;opacity:.6;font-size:11px}
   <div id="call" hidden>
     <video id="remote" autoplay playsinline></video>
     <video id="local" autoplay playsinline muted></video>
-    <div id="bar"><span id="status"></span><button id="accept" hidden>Uthao</button><button id="hang">Kaato</button></div>
+    <div id="bar"><span id="status"></span><span id="info"></span><button id="play" hidden>▶ Video aur awaaz chalao</button><button id="accept" hidden>Uthao</button><button id="hang">Kaato</button></div>
   </div>
   <div id="viewer" hidden>
     <div id="stage"><img id="big" alt="Photo"></div>
@@ -70,6 +72,8 @@ const firebaseConfig = {
   projectId: "dosti-chat-e2a04",
   appId: "1:294001602324:web:bb34d975efae401b091c01"
 };
+// Mobile data par call ke liye relay (TURN) server ka link yahan aata hai
+const TURN_URL = "";
 const DELETE_AFTER = 24 * 60 * 60 * 1000; // 24 ghante
 
 const $ = id => document.getElementById(id);
@@ -274,6 +278,8 @@ function endCall(tell) {
   if (!call) return;
   const c = call; call = null;
   clearTimeout(c.timer);
+  clearInterval(c.meter);
+  $("info").textContent = ""; $("play").hidden = true;
   if (c.ref) c.ref.delete();
   if (tell && key) signal({t:"end", id:c.id});
   if (c.stream) c.stream.getTracks().forEach(t => t.stop());
@@ -285,23 +291,47 @@ async function connect(c) {
   const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}, audio:true});
   if (call !== c) { stream.getTracks().forEach(t => t.stop()); return false; }
   c.stream = stream;
-  c.pc = new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+  const iceServers = [{urls:"stun:stun.l.google.com:19302"}];
+  if (TURN_URL) {
+    try {
+      const r = await fetch(TURN_URL, {signal: AbortSignal.timeout(5000)});
+      if (r.ok) iceServers.push(...await r.json());
+    } catch (e) {} // relay na mile to bina relay ke koshish
+  }
+  if (call !== c) return false;
+  c.pc = new RTCPeerConnection({iceServers});
   stream.getTracks().forEach(t => c.pc.addTrack(t, stream));
   $("local").srcObject = stream;
-  c.pc.ontrack = e => $("remote").srcObject = e.streams[0];
+  c.pc.ontrack = e => { $("remote").srcObject = e.streams[0]; playRemote(); };
   c.pc.onconnectionstatechange = () => {
     if (call !== c) return;
     const st = c.pc.connectionState;
-    if (st === "connected") { clearTimeout(c.timer); $("status").textContent = "Call chal rahi hai"; }
+    if (st === "connected") { clearTimeout(c.timer); $("status").textContent = "Call chal rahi hai"; playRemote(); watch(c); }
     if (st === "failed") { endCall(true); $("err").textContent = "Call connect nahi hui. Wi-Fi par try karo."; }
   };
   return true;
+}
+// Kuch phone video ko khud nahi chalate: tab button dikhao
+function playRemote() {
+  $("remote").play().then(() => $("play").hidden = true, e => { if (e.name === "NotAllowedError") $("play").hidden = false; });
+  $("local").play().catch(() => {});
+}
+$("play").onclick = $("remote").onclick = playRemote;
+// Har 2 second batao ki saamne se kitna data aa raha hai
+function watch(c) {
+  clearInterval(c.meter);
+  c.meter = setInterval(async () => {
+    if (call !== c) return clearInterval(c.meter);
+    let audio = 0, video = 0;
+    (await c.pc.getStats()).forEach(r => { if (r.type === "inbound-rtp") r.kind === "video" ? video += r.bytesReceived : audio += r.bytesReceived; });
+    if (call === c) $("info").textContent = "Aaya data: video " + Math.round(video / 1024) + " KB, awaaz " + Math.round(audio / 1024) + " KB";
+  }, 2000);
 }
 // network ke raaste jama hone ka thoda wait
 const gathered = pc => new Promise(done => {
   if (pc.iceGatheringState === "complete") return done();
   pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && done());
-  setTimeout(done, 3000);
+  setTimeout(done, TURN_URL ? 6000 : 3000);
 });
 function giveUp(c, why) {
   c.timer = setTimeout(() => { if (call === c) { endCall(true); $("err").textContent = why; } }, 60000);
