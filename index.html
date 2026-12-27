@@ -32,49 +32,20 @@ small{display:block;opacity:.6;font-size:11px}
 #big{margin:auto;flex-shrink:0}
 #tools{display:flex;gap:8px;justify-content:center;padding:12px}
 #save{background:#16a34a;color:#fff;border-radius:12px;padding:12px 16px;text-decoration:none}
-.screen{margin:auto 0;padding:16px;display:flex;flex-direction:column;gap:12px;text-align:center}
-#auth input{flex:none}
-.link{background:none;text-decoration:underline;color:#9d9bac}
-#pin{text-align:center;font-size:24px;letter-spacing:8px;flex:none}
-#pattern{width:260px;height:260px;margin:auto;touch-action:none;user-select:none}
-#pattern circle{fill:#4a4a58}#pattern circle.on{fill:#22d3ee}
-#pattern polyline{fill:none;stroke:#8b5cf6;stroke-width:6;stroke-linejoin:round}
-header{flex-wrap:wrap;gap:8px}
-#friends{margin:0;flex:1;min-height:0}
-#friends input{flex:none}
-#people{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
-#people button{background:#1a1a21;text-align:left;flex-shrink:0}
 #passRow{display:flex;gap:6px}
 #passRow input{min-width:0;flex:1}
 #eye{background:#2c2c36}
-#delBox{display:flex;flex-direction:column;gap:8px}
-#delYes{background:#dc2626}
 </style>
 
-<form id="auth" class="screen">
-  <h2>🔒 Do Dost Chat</h2>
-  <input id="userid" placeholder="ID (jaise sameer_07)" autocapitalize="none" autocomplete="off" maxlength="20" required>
-  <div id="passRow"><input id="pass" type="password" placeholder="Password (kam se kam 6)" minlength="6" autocomplete="off" autocapitalize="none" spellcheck="false" required><button type="button" id="eye" aria-label="Password dikhao">👁️</button></div>
-  <button id="loginBtn">Login</button>
-  <button type="button" id="signup" class="link">Nayi ID banao</button>
+<form id="login">
+  <h2 id="title">🔒 Password banao</h2>
+  <div id="passRow"><input id="code" type="password" placeholder="Password (kam se kam 6)" minlength="6" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" required><button type="button" id="eye" aria-label="Password dikhao">👁️</button></div>
+  <button id="open">Chat kholo</button>
 </form>
-<div id="friends" class="screen" hidden>
-  <h2>Dost list</h2>
-  <p id="who"></p>
-  <input id="search" placeholder="Naam dhoondo" autocomplete="off">
-  <div id="people"></div>
-  <button id="logout">Logout</button>
-  <button id="askDelete" class="link">Meri ID delete karo</button>
-  <div id="delBox" hidden>
-    <p>ID, naam aur aapki saari chats hamesha ke liye mit jayengi. Confirm karne ke liye password likho.</p>
-    <input id="delPass" type="password" placeholder="Password" autocomplete="off">
-    <button id="delYes">Haan, delete karo</button> <button id="delNo">Nahi</button>
-  </div>
-</div>
 <div id="err"></div>
 
 <div id="chat" hidden>
-  <header><span><button id="back" aria-label="Wapas">←</button> <b id="fname"></b></span><span><button id="video" aria-label="Video call">📹</button> <button id="clear">Sab delete</button> <button id="lock">Lock</button></span></header>
+  <header><b>Private chat</b><span><button id="video" aria-label="Video call">📹</button> <button id="clear">Sab delete</button> <button id="lock">Lock</button></span></header>
   <div id="call" hidden>
     <video id="remote" autoplay playsinline></video>
     <video id="local" autoplay playsinline muted></video>
@@ -111,6 +82,14 @@ const AUD = "\u0001AUD:"; // voice message ki pehchaan
 const IMG = "\u0001IMG:"; // photo wale message ki pehchaan
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
+// Secret code se room ID aur encryption key banti hai. Code server par kabhi nahi jata.
+async function derive(code) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(code), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2", salt:enc.encode("do-dost-chat-v1"), iterations:600000, hash:"SHA-256"}, base, 512);
+  const room = [...new Uint8Array(bits.slice(0,32))].map(x => x.toString(16).padStart(2,"0")).join("");
+  const k = await crypto.subtle.importKey("raw", bits.slice(32), "AES-GCM", false, ["encrypt","decrypt"]);
+  return {room, k};
+}
 async function lockText(t) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, enc.encode(t));
@@ -174,6 +153,43 @@ async function show(snap) {
   toBottom();
 }
 
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const password = $("code").value;
+  if (/^(.)\1+$|^123456$|^654321$/.test(password)) { $("err").textContent = "Yeh password bahut aasaan hai, doosra chuno."; return; }
+  if (first && first !== password) { resetForm(); $("err").textContent = "Dono match nahi hue. Phir se likho."; return; }
+  $("err").textContent = "Khul raha hai...";
+  try {
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    uid = (await firebase.auth().signInAnonymously()).user.uid;
+    const d = await derive(password);
+    key = d.k;
+    const db = firebase.firestore(), room = db.collection("rooms").doc(d.room);
+    // Naya password ho to do baar likhwate hain, taaki galti se alag chat na bane
+    if (!first && !(await room.get()).exists) {
+      first = password; key = null; $("code").value = "";
+      $("title").textContent = "Naya password: dobara likho";
+      $("err").textContent = "";
+      return;
+    }
+    // Sirf pehle 2 log is room ke member ban sakte hain
+    await db.runTransaction(async tx => {
+      const s = await tx.get(room);
+      const members = s.exists ? s.data().members : [];
+      if (members.includes(uid)) return;
+      if (members.length >= 2) throw new Error("Is room mein pehle se 2 log hain.");
+      tx.set(room, {members: [...members, uid]});
+    });
+    msgs = room.collection("messages");
+    stop = msgs.orderBy("at").onSnapshot(show, x => $("err").textContent = x.message);
+    resetForm(); $("err").textContent = "";
+    $("login").hidden = true; $("chat").hidden = false;
+  } catch (x) { $("err").textContent = x.message; }
+};
+let first = "";
+function hidePass(hide) { $("code").type = hide ? "password" : "text"; $("eye").textContent = hide ? "👁️" : "🙈"; }
+function resetForm() { first = ""; $("code").value = ""; hidePass(true); $("title").textContent = "🔒 Password banao"; }
+$("eye").onclick = () => hidePass($("code").type === "text");
 $("send").onsubmit = async e => {
   e.preventDefault();
   const t = $("text").value.trim();
@@ -258,7 +274,7 @@ function endCall(tell) {
   if (!call) return;
   const c = call; call = null;
   clearTimeout(c.timer);
-  if (c.ref) c.ref.delete(); // purani call dobara na baje
+  if (c.ref) c.ref.delete();
   if (tell && key) signal({t:"end", id:c.id});
   if (c.stream) c.stream.getTracks().forEach(t => t.stop());
   if (c.pc) c.pc.close();
@@ -382,163 +398,12 @@ $("clear").onclick = async () => {
   if ($("clear").textContent !== "Pakka?") { $("clear").textContent = "Pakka?"; setTimeout(() => $("clear").textContent = "Sab delete", 3000); return; }
   (await msgs.get()).docs.forEach(d => d.ref.delete());
 };
-function leaveChat() { closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); stop = null; bubbles.clear(); key = msgs = null; $("list").replaceChildren(); $("err").textContent = ""; }
-function lockApp() {
-  leaveChat();
-  me = priv = null; people = []; closeDelete(); $("people").replaceChildren(); $("pass").value = ""; hidePass(true);
-  firebase.auth().signOut();
-  screen("auth");
-}
+function lockApp() { resetForm(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
 $("lock").onclick = lockApp;
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { if (me && !picking && !call) lockApp(); }
+  if (document.hidden) { if (key && !picking && !call) lockApp(); }
   else if (picking) { if (key && Date.now() - picking > 120000) lockApp(); picking = 0; }
 });
-
-// ---- ID, password aur dost list ----
-firebase.initializeApp(firebaseConfig);
-let me = null, priv = null, people = [], working = false;
-const MAIL = "@dodost.example.com"; // ID ko Firebase ke liye email jaisa banate hain
-function screen(name) { for (const id of ["auth","friends","chat"]) $(id).hidden = id !== name; }
-const db = () => firebase.firestore();
-
-async function passKey(password, salt, usage) {
-  const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey","deriveBits"]);
-  const algo = {name:"PBKDF2", salt, iterations:300000, hash:"SHA-256"};
-  if (usage === "login") return b64(await crypto.subtle.deriveBits(algo, base, 256));
-  return crypto.subtle.deriveKey(algo, base, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
-}
-const importPriv = data => crypto.subtle.importKey("pkcs8", data, {name:"ECDH", namedCurve:"P-256"}, false, ["deriveKey"]);
-
-// Har ID ki apni chaabi: public wali list mein, private wali password se band
-async function loadKeys(id, password) {
-  const ref = db().collection("keys").doc(uid), snap = await ref.get();
-  if (snap.exists) {
-    const k = snap.data(), aes = await passKey(password, unb64(k.salt));
-    return importPriv(await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64(k.iv)}, aes, unb64(k.data)));
-  }
-  const pair = await crypto.subtle.generateKey({name:"ECDH", namedCurve:"P-256"}, true, ["deriveKey"]);
-  const secret = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const data = await crypto.subtle.encrypt({name:"AES-GCM", iv}, await passKey(password, salt), secret);
-  const batch = db().batch();
-  batch.set(ref, {salt:b64(salt), iv:b64(iv), data:b64(data)});
-  batch.set(db().collection("users").doc(uid), {name:id, pub:b64(await crypto.subtle.exportKey("spki", pair.publicKey))});
-  await batch.commit();
-  return importPriv(secret);
-}
-
-async function enter(create) {
-  if (working) return;
-  const id = $("userid").value.trim().toLowerCase(), password = $("pass").value;
-  if (!/^[a-z0-9_]{3,20}$/.test(id)) { $("err").textContent = "ID mein 3-20 akshar: a-z, 0-9 ya _"; return; }
-  if (password.length < 6) { $("err").textContent = "Password kam se kam 6 akshar ka rakho."; return; }
-  working = true;
-  $("err").textContent = "Khul raha hai...";
-  try {
-    const auth = firebase.auth();
-    await auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
-    // asli password server par nahi jata, usse bani alag chaabi jati hai
-    const secret = await passKey(password, enc.encode("login|" + id), "login");
-    const result = create ? await auth.createUserWithEmailAndPassword(id + MAIL, secret)
-                          : await auth.signInWithEmailAndPassword(id + MAIL, secret);
-    uid = result.user.uid;
-    priv = await loadKeys(id, password);
-    me = id; $("pass").value = ""; hidePass(true); $("search").value = "";
-    $("who").textContent = "Aapki ID: " + id;
-    screen("friends");
-    await loadPeople();
-    $("err").textContent = "";
-  } catch (e) {
-    const known = {"auth/email-already-in-use":"Yeh ID pehle se kisi ne le li hai.", "auth/invalid-credential":"ID ya password galat hai.", "auth/wrong-password":"ID ya password galat hai.", "auth/user-not-found":"ID ya password galat hai.", "auth/invalid-login-credentials":"ID ya password galat hai."};
-    $("err").textContent = known[e.code] || e.message;
-  } finally { working = false; }
-}
-function hidePass(hide) {
-  $("pass").type = hide ? "password" : "text";
-  $("eye").textContent = hide ? "👁️" : "🙈";
-  $("eye").setAttribute("aria-label", hide ? "Password dikhao" : "Password chhupao");
-}
-$("eye").onclick = () => hidePass($("pass").type === "text");
-$("auth").onsubmit = e => { e.preventDefault(); enter(false); };
-$("signup").onclick = () => enter(true);
-$("logout").onclick = lockApp;
-
-// ---- Apni ID delete karna ----
-function closeDelete() { $("delBox").hidden = true; $("delPass").value = ""; }
-$("askDelete").onclick = () => { $("delBox").hidden = false; $("delPass").focus(); };
-$("delNo").onclick = closeDelete;
-$("delYes").onclick = async () => {
-  const password = $("delPass").value, id = me, mine = uid;
-  if (working || !id || !password) return;
-  working = true;
-  $("err").textContent = "Delete ho raha hai...";
-  try {
-    const user = firebase.auth().currentUser;
-    const secret = await passKey(password, enc.encode("login|" + id), "login");
-    await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(id + MAIL, secret));
-    // pehle saari chats ke messages, phir naam aur chaabi, aakhir mein login
-    await loadPeople();
-    for (const p of people) {
-      const room = db().collection("rooms").doc([mine, p.id].sort().join("_"));
-      if (!(await room.get()).exists) continue;
-      const all = await room.collection("messages").get();
-      await Promise.all(all.docs.map(d => d.ref.delete()));
-    }
-    const batch = db().batch();
-    batch.delete(db().collection("users").doc(mine));
-    batch.delete(db().collection("keys").doc(mine));
-    await batch.commit();
-    await user.delete();
-    working = false;
-    lockApp();
-    $("userid").value = "";
-    $("err").textContent = "ID delete ho gayi.";
-  } catch (e) {
-    const wrong = ["auth/invalid-credential","auth/wrong-password","auth/invalid-login-credentials"].includes(e.code);
-    $("err").textContent = wrong ? "Password galat hai." : "Delete nahi hua: " + e.message;
-  } finally { working = false; }
-};
-
-async function loadPeople() {
-  const snap = await db().collection("users").orderBy("name").get();
-  people = snap.docs.filter(d => d.id !== uid).map(d => ({id:d.id, ...d.data()}));
-  showPeople();
-}
-function showPeople() {
-  const find = $("search").value.trim().toLowerCase();
-  const found = people.filter(p => p.name.includes(find));
-  $("people").replaceChildren(...found.map(p => {
-    const b = document.createElement("button");
-    b.textContent = "👤 " + p.name;
-    b.onclick = () => openChat(p);
-    return b;
-  }));
-  if (!found.length) $("people").textContent = "Abhi koi nahi. Dost se kaho apni ID banaye.";
-}
-$("search").oninput = showPeople;
-
-// Do logon ki chat: chaabi dono ki ID se apne aap banti hai
-async function openChat(friend) {
-  if (working) return;
-  working = true;
-  $("err").textContent = "Khul raha hai...";
-  try {
-    const pub = await crypto.subtle.importKey("spki", unb64(friend.pub), {name:"ECDH", namedCurve:"P-256"}, false, []);
-    const shared = await crypto.subtle.deriveKey({name:"ECDH", public:pub}, priv, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
-    const members = [uid, friend.id].sort(), room = db().collection("rooms").doc(members.join("_"));
-    await db().runTransaction(async tx => { if (!(await tx.get(room)).exists) tx.set(room, {members}); });
-    if (!me) return;
-    key = shared;
-    msgs = room.collection("messages");
-    $("fname").textContent = friend.name;
-    stop = msgs.orderBy("at").onSnapshot(show, x => $("err").textContent = x.message);
-    $("err").textContent = "";
-    screen("chat");
-  } catch (e) { $("err").textContent = e.message; }
-  finally { working = false; }
-}
-$("back").onclick = () => { leaveChat(); screen("friends"); loadPeople(); };
 
 // App khulte hi camera aur mic ki permission maango (pehli baar)
 (async () => {
