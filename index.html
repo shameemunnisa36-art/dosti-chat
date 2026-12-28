@@ -56,8 +56,8 @@ small{display:block;opacity:.6;font-size:11px}
 <div id="chat" hidden>
   <header><b>Private chat</b><span><button id="video" aria-label="Video call">📹</button> <button id="clear">Sab delete</button> <button id="lock">Lock</button></span></header>
   <div id="call" hidden>
-    <video id="remote" autoplay playsinline></video>
-    <video id="local" autoplay playsinline muted></video>
+    <video id="remote" autoplay playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
+    <video id="local" autoplay playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
     <div id="bar"><span id="status"></span><span id="info"></span><button id="play" hidden>▶ Video aur awaaz chalao</button><button id="accept" hidden>Uthao</button><button id="hang">Kaato</button></div>
   </div>
   <div id="viewer" hidden>
@@ -76,6 +76,132 @@ small{display:block;opacity:.6;font-size:11px}
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script>
+// HopWeb jaise app mein phone ka encryption (crypto.subtle) nahi milta, tab yeh chalta hai.
+// Wahi PBKDF2-SHA256 aur AES-256-GCM hai, isliye Chrome wale dost ke saath bhi chalta hai.
+if (!crypto.subtle) (() => {
+  const u8 = x => ArrayBuffer.isView(x) ? new Uint8Array(x.buffer, x.byteOffset, x.byteLength) : new Uint8Array(x);
+  // SHA-256
+  const primes = []; for (let n = 2; primes.length < 64; n++) if (primes.every(p => n % p)) primes.push(n);
+  const frac = x => ((x - Math.floor(x)) * 4294967296) | 0;
+  const K = primes.map(p => frac(Math.cbrt(p))), H0 = primes.slice(0, 8).map(p => frac(Math.sqrt(p))), W = new Int32Array(64);
+  const rot = (x, n) => (x >>> n) | (x << (32 - n));
+  function block(h, w, out) {
+    for (let i = 0; i < 16; i++) W[i] = w[i];
+    for (let i = 16; i < 64; i++) { const x = W[i-15], y = W[i-2]; W[i] = (W[i-16] + (rot(x,7) ^ rot(x,18) ^ (x>>>3)) + W[i-7] + (rot(y,17) ^ rot(y,19) ^ (y>>>10))) | 0; }
+    let a=h[0], b=h[1], c=h[2], d=h[3], e=h[4], f=h[5], g=h[6], k=h[7];
+    for (let i = 0; i < 64; i++) {
+      const t1 = (k + (rot(e,6) ^ rot(e,11) ^ rot(e,25)) + ((e&f) ^ (~e&g)) + K[i] + W[i]) | 0;
+      const t2 = ((rot(a,2) ^ rot(a,13) ^ rot(a,22)) + ((a&b) ^ (a&c) ^ (b&c))) | 0;
+      k=g; g=f; f=e; e=(d+t1)|0; d=c; c=b; b=a; a=(t1+t2)|0;
+    }
+    out[0]=(h[0]+a)|0; out[1]=(h[1]+b)|0; out[2]=(h[2]+c)|0; out[3]=(h[3]+d)|0; out[4]=(h[4]+e)|0; out[5]=(h[5]+f)|0; out[6]=(h[6]+g)|0; out[7]=(h[7]+k)|0;
+  }
+  function hash(state, data, before) {   // state se aage data ka SHA-256
+    const len = (data.length + 9 + 63) >> 6 << 6, m = new Uint8Array(len); m.set(data); m[data.length] = 128;
+    const v = new DataView(m.buffer), bits = (before + data.length) * 8, h = Int32Array.from(state), w = new Int32Array(16);
+    v.setUint32(len - 4, bits >>> 0);
+    for (let o = 0; o < len; o += 64) { for (let i = 0; i < 16; i++) w[i] = v.getInt32(o + i*4); block(h, w, h); }
+    return h;
+  }
+  const bytes = h => { const o = new Uint8Array(h.length * 4), v = new DataView(o.buffer); h.forEach((x, i) => v.setInt32(i*4, x)); return o; };
+  function pbkdf2(pass, salt, rounds, size) {
+    if (pass.length > 64) pass = bytes(hash(H0, pass, 0));
+    const pad = x => { const p = new Uint8Array(64).fill(x); pass.forEach((b, i) => p[i] ^= b); const w = new Int32Array(16), v = new DataView(p.buffer), h = Int32Array.from(H0); for (let i = 0; i < 16; i++) w[i] = v.getInt32(i*4); block(h, w, h); return h; };
+    const inner = pad(0x36), outer = pad(0x5c), out = new Uint8Array(size), w = new Int32Array(16);
+    w[8] = 0x80000000 | 0; w[15] = 768;
+    for (let n = 1, at = 0; at < size; n++, at += 32) {
+      const first = new Uint8Array(salt.length + 4); first.set(salt); new DataView(first.buffer).setUint32(salt.length, n);
+      const u = hash(outer, bytes(hash(inner, first, 64)), 64), t = Int32Array.from(u);
+      for (let r = 1; r < rounds; r++) {
+        w.set(u); block(inner, w, u); w.set(u); block(outer, w, u);
+        for (let i = 0; i < 8; i++) t[i] ^= u[i];
+      }
+      out.set(bytes(t).subarray(0, Math.min(32, size - at)), at);
+    }
+    return out;
+  }
+  // AES-256
+  const S = new Uint8Array(256), mul2 = x => ((x << 1) ^ (x & 128 ? 0x1b : 0)) & 255;
+  { const r8 = (x, n) => ((x << n) | (x >> (8 - n))) & 255; let p = 1, q = 1;
+    do { p ^= mul2(p); q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 255; if (q & 128) q ^= 9; S[p] = q ^ r8(q,1) ^ r8(q,2) ^ r8(q,3) ^ r8(q,4) ^ 0x63; } while (p !== 1);
+    S[0] = 0x63; }
+  function expand(key) {
+    const w = new Uint8Array(240); w.set(key);
+    for (let i = 32, rc = 1; i < 240; i += 4) {
+      let [a, b, c, d] = w.subarray(i - 4, i);
+      if (i % 32 === 0) { [a, b, c, d] = [S[b] ^ rc, S[c], S[d], S[a]]; rc = mul2(rc); }
+      else if (i % 32 === 16) [a, b, c, d] = [S[a], S[b], S[c], S[d]];
+      w[i] = w[i-32] ^ a; w[i+1] = w[i-31] ^ b; w[i+2] = w[i-30] ^ c; w[i+3] = w[i-29] ^ d;
+    }
+    return w;
+  }
+  function aes(w, input, s, t) {
+    for (let i = 0; i < 16; i++) s[i] = input[i] ^ w[i];
+    for (let r = 1; r <= 14; r++) {
+      for (let i = 0; i < 16; i++) t[i] = S[s[(i + 4 * (i % 4)) % 16]];
+      if (r < 14) for (let c = 0; c < 16; c += 4) {
+        const a = t[c], b = t[c+1], d = t[c+2], e = t[c+3], x = a ^ b ^ d ^ e;
+        t[c] ^= x ^ mul2(a ^ b); t[c+1] ^= x ^ mul2(b ^ d); t[c+2] ^= x ^ mul2(d ^ e); t[c+3] ^= x ^ mul2(e ^ a);
+      }
+      for (let i = 0; i < 16; i++) s[i] = t[i] ^ w[r*16 + i];
+    }
+    return s;
+  }
+  // GCM
+  function gcm(key, iv, data, decrypting) {
+    const w = expand(key), s = new Uint8Array(16), t = new Uint8Array(16);
+    const hv = new DataView(aes(w, new Uint8Array(16), s, t).slice().buffer);
+    const T = [];  // GHASH table
+    let v = [hv.getInt32(0), hv.getInt32(4), hv.getInt32(8), hv.getInt32(12)];
+    T[0] = [0,0,0,0];
+    for (const i of [8, 4, 2, 1]) {
+      T[i] = v;
+      const low = v[3] & 1;
+      v = [(v[0] >>> 1) ^ (low ? 0xe1000000 : 0), (v[1] >>> 1) | (v[0] << 31), (v[2] >>> 1) | (v[1] << 31), (v[3] >>> 1) | (v[2] << 31)];
+    }
+    for (let i = 3; i < 16; i++) if (!T[i]) { const hi = i & (i - 1); T[i] = T[hi].map((x, j) => x ^ T[i - hi][j]); }
+    const R = new Int32Array(16);
+    for (let i = 0; i < 16; i++) { let r = 0; for (let b = 0; b < 4; b++) if (i & (1 << b)) r ^= 0xe1000000 >>> (3 - b); R[i] = r; }
+    let z0 = 0, z1 = 0, z2 = 0, z3 = 0;
+    const x = new Uint8Array(16), xv = new DataView(x.buffer);
+    function mix() {
+      xv.setInt32(0, z0 ^ xv.getInt32(0)); xv.setInt32(4, z1 ^ xv.getInt32(4)); xv.setInt32(8, z2 ^ xv.getInt32(8)); xv.setInt32(12, z3 ^ xv.getInt32(12));
+      z0 = z1 = z2 = z3 = 0;
+      for (let i = 31; i >= 0; i--) {
+        const nib = i & 1 ? x[i >> 1] & 15 : x[i >> 1] >> 4;
+        if (i !== 31) {
+          const rem = z3 & 15;
+          z3 = (z3 >>> 4) | (z2 << 28); z2 = (z2 >>> 4) | (z1 << 28); z1 = (z1 >>> 4) | (z0 << 28); z0 = (z0 >>> 4) ^ R[rem];
+        }
+        const m = T[nib]; z0 ^= m[0]; z1 ^= m[1]; z2 ^= m[2]; z3 ^= m[3];
+      }
+    }
+    const count = new Uint8Array(16), cv = new DataView(count.buffer); count.set(iv); cv.setUint32(12, 1);
+    const tagMask = aes(w, count, s, t).slice(), out = new Uint8Array(data.length), cipher = decrypting ? data : out;
+    for (let o = 0, n = 2; o < data.length; o += 16, n++) {
+      cv.setUint32(12, n); const ks = aes(w, count, s, t), end = Math.min(16, data.length - o);
+      for (let i = 0; i < end; i++) out[o+i] = data[o+i] ^ ks[i];
+      x.fill(0); x.set(cipher.subarray(o, o + end)); mix();
+    }
+    x.fill(0); xv.setUint32(12, data.length * 8); mix();
+    const tag = bytes([z0, z1, z2, z3]); for (let i = 0; i < 16; i++) tag[i] ^= tagMask[i];
+    return {out, tag};
+  }
+  Object.defineProperty(crypto, "subtle", {value: {
+    async importKey(format, raw) { return {raw: u8(raw).slice()}; },
+    async deriveBits(a, key, bits) { return pbkdf2(key.raw, u8(a.salt), a.iterations, bits / 8).buffer; },
+    async encrypt(a, key, data) { const d = u8(data), r = gcm(key.raw, u8(a.iv), d, false), o = new Uint8Array(d.length + 16); o.set(r.out); o.set(r.tag, d.length); return o.buffer; },
+    async decrypt(a, key, data) {
+      const d = u8(data), r = gcm(key.raw, u8(a.iv), d.subarray(0, d.length - 16), true);
+      if (r.tag.reduce((bad, b, i) => bad | (b ^ d[d.length - 16 + i]), 0)) throw new Error("Galat password ya kharab message");
+      return r.out.buffer;
+    }
+  }});
+})();
+// Camera/mic bhi aise app mein band ho sakte hain: saaf message do
+if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", {value: {getUserMedia: async () => { throw new Error("is app mein camera/mic nahi chalta, Chrome mein kholo"); }}});
+</script>
 <script>
 // 👇 Yahan apne Firebase project ka config paste karo
 const firebaseConfig = {
@@ -111,8 +237,13 @@ async function lockText(t) {
   const data = await crypto.subtle.encrypt({name:"AES-GCM", iv}, key, enc.encode(t));
   return {iv:b64(iv), data:b64(data)};
 }
+const opened = new Map(); // ek baar khula message dobara nahi kholte (dheere phone ke liye)
 async function openText(m) {
-  return dec.decode(await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64(m.iv)}, key, unb64(m.data)));
+  const id = m.iv + m.data.slice(-24), hit = opened.get(id);
+  if (hit && hit.key === key) return hit.text;
+  const text = dec.decode(await crypto.subtle.decrypt({name:"AES-GCM", iv:unb64(m.iv)}, key, unb64(m.data)));
+  opened.set(id, {key, text});
+  return text;
 }
 
 // Upar purane message padh rahe ho to screen neeche na bhaage
@@ -300,8 +431,19 @@ function endCall(tell) {
   $("remote").srcObject = $("local").srcObject = null;
   $("call").hidden = true;
 }
+// Kuch app camera na dete hain na mana karte hain: hamesha wait mat karo
+function openCamera() {
+  return new Promise((done, fail) => {
+    let late = false;
+    const t = setTimeout(() => { late = true; fail(new Error("is app mein camera nahi khul raha, Chrome mein kholo")); }, 20000);
+    navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}, audio:true}).then(
+      s => { clearTimeout(t); late ? s.getTracks().forEach(x => x.stop()) : done(s); },
+      e => { clearTimeout(t); fail(e); });
+  });
+}
 async function connect(c) {
-  const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}, audio:true});
+  $("status").textContent = "Camera khul raha hai...";
+  const stream = await openCamera();
   if (call !== c) { stream.getTracks().forEach(t => t.stop()); return false; }
   c.stream = stream;
   const iceServers = [{urls:"stun:stun.l.google.com:19302"}];
@@ -315,6 +457,7 @@ async function connect(c) {
   c.pc = new RTCPeerConnection({iceServers});
   stream.getTracks().forEach(t => c.pc.addTrack(t, stream));
   $("local").srcObject = stream;
+  $("local").play().catch(() => {});
   c.pc.ontrack = e => { $("remote").srcObject = e.streams[0]; playRemote(); };
   c.pc.onconnectionstatechange = () => {
     if (call !== c) return;
@@ -356,7 +499,7 @@ function callFailed(c, x) {
 }
 $("video").onclick = async () => {
   if (call || rec) return;
-  const c = call = {id: crypto.randomUUID()};
+  const c = call = {id: Date.now().toString(36) + Math.random().toString(36).slice(2)};
   showCall("Call lag rahi hai...");
   try {
     if (!await connect(c)) return;
@@ -364,6 +507,7 @@ $("video").onclick = async () => {
     await gathered(c.pc);
     if (call !== c) return;
     await signal({t:"offer", id:c.id, sdp:c.pc.localDescription.sdp});
+    $("status").textContent = "Call lag rahi hai... dost ki chat khuli honi chahiye";
     giveUp(c, "Dost ne call nahi uthayi.");
   } catch (x) { callFailed(c, x); }
 };
@@ -482,7 +626,7 @@ $("clear").onclick = async () => {
   if ($("clear").textContent !== "Pakka?") { $("clear").textContent = "Pakka?"; setTimeout(() => $("clear").textContent = "Sab delete", 3000); return; }
   (await msgs.get()).docs.forEach(d => d.ref.delete());
 };
-function lockApp() { resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
+function lockApp() { opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
 $("lock").onclick = lockApp;
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (key && !picking && !call) lockApp(); }
