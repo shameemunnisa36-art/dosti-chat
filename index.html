@@ -65,7 +65,7 @@ small{display:block;opacity:.6;font-size:11px}
     <div id="tools"><button id="out" aria-label="Chhota karo">➖</button><button id="in" aria-label="Zoom karo">➕</button><a id="save">⬇ Save</a><button id="close">✕ Band</button></div>
   </div>
   <div id="snap" hidden>
-    <video id="cam" autoplay playsinline muted></video>
+    <video id="cam" autoplay playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
     <img id="shot" alt="Selfie" hidden>
     <div id="snapBar"><button id="take">📸 Khincho</button><button id="retake" hidden>Dobara</button><button id="sendShot" hidden>Bhejo</button><button id="closeShot">✕ Band</button></div>
   </div>
@@ -456,8 +456,7 @@ async function connect(c) {
   if (call !== c) return false;
   c.pc = new RTCPeerConnection({iceServers});
   stream.getTracks().forEach(t => c.pc.addTrack(t, stream));
-  $("local").srcObject = stream;
-  $("local").play().catch(() => {});
+  $("local").muted = true; $("local").srcObject = stream; startVideo($("local"));
   c.pc.ontrack = e => { $("remote").srcObject = e.streams[0]; playRemote(); };
   c.pc.onconnectionstatechange = () => {
     if (call !== c) return;
@@ -467,6 +466,9 @@ async function connect(c) {
   };
   return true;
 }
+// Kuch app camera ka video khud nahi chalate: chalane ki koshish karo, tasveer par tap se bhi
+function startVideo(v) { v.play().catch(() => {}); }
+for (const id of ["cam", "local"]) $(id).onclick = () => startVideo($(id));
 // Kuch phone video ko khud nahi chalate: tab button dikhao
 function playRemote() {
   $("remote").play().then(() => $("play").hidden = true, e => { if (e.name === "NotAllowedError") $("play").hidden = false; });
@@ -596,12 +598,12 @@ $("selfie").onclick = async () => {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user", width:{ideal:1280}}});
     if (selfie !== me) { stream.getTracks().forEach(t => t.stop()); return; }
-    me.stream = stream; $("cam").srcObject = stream;
+    me.stream = stream; $("cam").muted = true; $("cam").srcObject = stream; startVideo($("cam"));
   } catch (e) { if (selfie === me) { closeSelfie(); $("err").textContent = "Camera ki permission do: " + e.message; } }
 };
 $("take").onclick = () => {
   const v = $("cam");
-  if (!v.videoWidth) return;
+  if (!v.videoWidth || v.paused) return startVideo(v); // pehla dabana video chalata hai
   const c = document.createElement("canvas");
   c.width = v.videoWidth; c.height = v.videoHeight;
   const x = c.getContext("2d");
