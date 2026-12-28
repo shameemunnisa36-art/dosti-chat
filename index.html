@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0e0e12">
 <style>
 html,body{overscroll-behavior:none;overflow:hidden}
-body{margin:0;background:#0e0e12;color:#f1f0f7;font:16px system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;max-width:560px;margin-inline:auto}
+body{margin:0;background:#0e0e12;color:#f1f0f7;font:16px system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto 8px;box-sizing:border-box;padding-top:4px}
 form{display:flex;gap:6px;padding:12px}
 #send button{padding:12px 10px}
 audio{display:block;width:230px;max-width:100%}
@@ -634,6 +634,12 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (key && !picking && !call) lockApp(); }
   else if (picking) { if (key && Date.now() - picking > 120000) lockApp(); picking = 0; }
 });
+
+// HopWeb jaise app neeche khinchne par page reload kar dete hain. Page ko 4px scroll par rakho
+// to app samajhta hai ki hum upar (top) par nahi hain, aur reload nahi karta.
+const noRefresh = () => { if (window.scrollY !== 4) window.scrollTo(0, 4); };
+for (const ev of ["load", "resize", "scroll", "touchstart", "focusin", "focusout"]) window.addEventListener(ev, noRefresh, {passive:true});
+noRefresh();
 
 // App khulte hi camera aur mic ki permission maango (pehli baar)
 (async () => {
