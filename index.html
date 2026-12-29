@@ -4,96 +4,132 @@
 <title>Do Dost Chat</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
-<meta name="theme-color" content="#0e0e12">
+<meta name="theme-color" content="#12121d">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <style>
+:root{--bg:#0a0a12;--panel:#12121d;--card:#1a1a28;--line:#ffffff14;--fg:#f4f3fa;--mute:#9a98b0;--grad:linear-gradient(135deg,#8b5cf6,#5b5bf0);--red:#ef4459;--green:#1fbf75;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{overscroll-behavior:none;overflow:hidden}
-body{margin:0;background:#0e0e12;color:#f1f0f7;font:16px system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto 8px;box-sizing:border-box;padding-top:4px}
-form{display:flex;gap:6px;padding:12px}
-#send button{padding:12px 10px}
-audio{display:block;width:230px;max-width:100%}
-#login{flex-direction:column;margin:auto 0}
+body{margin:0 auto 8px;background:var(--bg);color:var(--fg);font:15px/1.4 Inter,system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;max-width:560px;padding-top:4px}
 [hidden]{display:none!important}
-input{flex:1;min-width:0;background:#1a1a21;color:inherit;border:1px solid #2c2c36;border-radius:12px;padding:12px;font:inherit}
-button{background:#8b5cf6;color:#fff;border:0;border-radius:12px;padding:12px 16px;font:inherit}
-header{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid #2c2c36}
-header button,#opts button,#ask button,#ctx button{padding:8px 11px}
-#opts,#ask,#ctx{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;font-size:14px}
-#ttl{background:#1a1a21;color:inherit;border:1px solid #2c2c36;border-radius:10px;padding:6px;font:inherit}
-#ctxText{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid #8b5cf6;padding-left:8px}
-.q{display:block;border-left:3px solid #c4b5fd;padding-left:8px;margin-bottom:4px;font-size:13px;opacity:.8}
-.foot{display:flex;gap:8px;align-items:center;justify-content:flex-end}
-.foot small{display:inline}
-.more{background:none;padding:0 6px;font-size:18px;line-height:1;opacity:.7}
-.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.acts button{background:#2c2c36;padding:6px 10px;font-size:13px}
-#once{flex:none;width:18px;height:18px;padding:0;accent-color:#8b5cf6}
-#viewer.secret #big{pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#viewer.secret #save{display:none}
-#bar{gap:14px;padding:6px 8px 10px}
-#status,#info{font-size:12px;line-height:1.3}
-#info{font-size:10px}
-#mute,#camOff,#flip,#hang{width:46px;height:46px;padding:0;border-radius:50%;font-size:20px}
-#mute,#camOff,#flip{background:#2c2c36}
-#mute.off,#camOff.off{background:#f1f0f7}
-#accept,#play{padding:10px 16px}
+input,select,button{font:inherit;color:inherit}
+input{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px;outline:0}
+input:focus{border-color:#8b5cf6}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--grad);color:#fff;border:0;border-radius:14px;padding:12px 16px;font-weight:600;cursor:pointer}
+button:active{transform:scale(.95)}
+button:disabled{opacity:.55}
+svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ib{width:40px;height:40px;padding:0;border-radius:50%;flex:none;background:var(--card);border:1px solid var(--line);color:#c9c4ff}
+/* login */
+#login{display:flex;flex-direction:column;gap:12px;margin:auto 0;padding:24px;text-align:center}
+.logo{width:88px;height:88px;margin:0 auto 6px;border-radius:28px;background:var(--grad);display:flex;align-items:center;justify-content:center;box-shadow:0 16px 48px #6d4df066}
+.logo svg{width:42px;height:42px;stroke-width:1.7}
+#title{margin:0;font-size:24px;letter-spacing:-.02em}
+.sub{margin:-6px 0 8px;color:var(--mute);font-size:13px}
+#passRow{display:flex;gap:8px}
+#passRow .ib{width:50px;height:50px;border-radius:14px}
+#open{padding:15px;box-shadow:0 10px 30px #6d4df055}
+#err{color:#fdba74;margin:0 12px;font-size:13px;text-align:center}
+#err:not(:empty){background:#fb923c1a;border:1px solid #fb923c33;border-radius:12px;padding:7px 12px;margin-top:6px}
+/* chat */
 #chat{flex:1;display:flex;flex-direction:column;min-height:0}
-#list{flex:1;min-height:0;overscroll-behavior:contain;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
-.m{flex-shrink:0;background:#1a1a21;border-radius:14px;padding:8px 12px;max-width:80%;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
-.me{align-self:flex-end;background:#5b3fb0}
-.m img{display:block;max-width:100%;border-radius:8px}
-small{display:block;opacity:.6;font-size:11px}
-#err{color:#fb923c;padding:0 12px}
-#call{position:fixed;inset:0;background:#000;z-index:5;display:flex;flex-direction:column}
-#remote{flex:1;min-height:0;width:100%;object-fit:contain}
-#local{position:absolute;right:12px;top:12px;width:28%;max-width:150px;border-radius:12px;transform:scaleX(-1)}
-#bar{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;padding:16px}
-#status,#info{width:100%;text-align:center}
-#info{font-size:12px;opacity:.7}
-#remote,#local{background:#111}
-#hang{background:#dc2626}
-#accept{background:#16a34a}
-#viewer{position:fixed;inset:0;background:#000;z-index:6;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
+.ava{width:40px;height:40px;border-radius:50%;background:var(--grad);display:flex;align-items:center;justify-content:center;flex:none}
+.name{flex:1;min-width:0;white-space:nowrap;overflow:hidden}
+.name b{display:block;font-size:15px}
+.name small{display:block;color:var(--mute);font-size:11px}
+header .ib{width:36px;height:36px}
+#clear{width:auto;min-width:36px;padding:0 8px;border-radius:18px;font-size:12px}
+#opts,#ask,#ctx{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 12px;font-size:12px;color:var(--mute)}
+#opts label{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:5px 11px}
+#ttl{background:var(--card);border:0;outline:0;font-weight:600;color:var(--fg)}
+#ask button{padding:7px 14px;font-size:12px}
+#once{flex:none;width:15px;height:15px;margin:0;padding:0;accent-color:#8b5cf6}
+#ctx{background:var(--panel)}
+#ctxText{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid #8b5cf6;padding-left:8px}
+#list{flex:1;min-height:0;overscroll-behavior:contain;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:8px;background:radial-gradient(120% 70% at 50% 0,#1b1638 0,var(--bg) 70%)}
+.m{flex-shrink:0;background:var(--card);border:1px solid var(--line);border-radius:18px 18px 18px 5px;padding:9px 13px 5px;max-width:82%;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 4px 14px #0004}
+.me{align-self:flex-end;background:var(--grad);border-color:#ffffff1f;border-radius:18px 18px 5px 18px}
+.m img{display:block;max-width:100%;border-radius:12px}
+.m>button{background:#0000002e;padding:10px 14px;font-size:13px}
+audio{display:block;width:230px;max-width:100%}
+small{display:block;opacity:.65;font-size:10.5px}
+.q{display:block;border-left:3px solid #c4b5fd;background:#0003;border-radius:8px;padding:5px 9px;margin-bottom:5px;font-size:12.5px;opacity:.85}
+.foot{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+.foot small{display:inline}
+.more{background:none;padding:0 4px;font-size:17px;line-height:1;opacity:.7}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 5px}
+.acts button{background:#0006;padding:7px 11px;font-size:12px;border-radius:10px}
+.acts svg{width:15px;height:15px}
+#send{display:flex;align-items:center;gap:7px;padding:9px 8px}
+.field{flex:1;min-width:0;display:flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:26px;padding:0 4px}
+.field button{background:none;color:var(--mute);width:36px;height:44px;padding:0;flex:none}
+#text{background:none;border:0;padding:12px 6px}
+#send>button{width:46px;height:46px;padding:0;border-radius:50%;flex:none}
+#send #mic{background:var(--card);border:1px solid var(--line);color:#c9c4ff}
+#send #mic.on{background:var(--red);color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 7px #ef445933}}
+/* call */
+#call{position:fixed;inset:0;background:#05050a;z-index:5;display:flex;flex-direction:column}
+#remote{flex:1;min-height:0;width:100%;object-fit:contain;background:#05050a}
+#local{position:absolute;right:12px;top:12px;width:28%;max-width:150px;border-radius:16px;transform:scaleX(-1);background:var(--card);border:1px solid #ffffff33;box-shadow:0 8px 24px #000a}
+#bar{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:16px;padding:8px 8px 14px;background:var(--panel);border-radius:22px 22px 0 0}
+#status,#info{width:100%;text-align:center;line-height:1.2}
+#status{font-size:13px;font-weight:600}
+#info{font-size:10px;color:var(--mute);margin-top:-12px}
+#mute,#camOff,#flip,#hang,#accept{width:50px;height:50px;padding:0;border-radius:50%}
+#mute,#camOff,#flip{background:#ffffff17}
+#mute.off,#camOff.off{background:#fff;color:#111}
+#hang{background:var(--red)}
+#hang svg{transform:rotate(135deg)}
+#accept{background:var(--green)}
+#play{padding:10px 16px}
+/* photo aur selfie */
+#viewer,#snap{position:fixed;inset:0;background:#05050a;display:flex;flex-direction:column}
+#viewer{z-index:6}#snap{z-index:4}
 #stage{flex:1;min-height:0;overflow:auto;display:flex;touch-action:pan-x pan-y}
 #big{margin:auto;flex-shrink:0}
-#tools{display:flex;gap:8px;justify-content:center;padding:12px}
-#save{background:#16a34a;color:#fff;border-radius:12px;padding:12px 16px;text-decoration:none}
-#passRow{display:flex;gap:6px}
-#passRow input{min-width:0;flex:1}
-#eye{background:#2c2c36}
-#snap{position:fixed;inset:0;background:#000;z-index:4;display:flex;flex-direction:column}
+#viewer.secret #big{pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#viewer.secret #save{display:none}
 #cam,#shot{flex:1;min-height:0;width:100%;object-fit:contain}
 #cam{transform:scaleX(-1)}
-#snapBar{display:flex;gap:10px;justify-content:center;padding:16px}
+#tools,#snapBar{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:12px;background:var(--panel)}
+#tools button,#snapBar button,#save{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 15px}
+#save{display:inline-flex;align-items:center;gap:7px;color:#fff;text-decoration:none;font-weight:600;background:var(--green)}
+#snapBar #take,#snapBar #sendShot{background:var(--grad)}
 </style>
 
 <form id="login">
-  <h2 id="title">🔒 Password banao</h2>
-  <div id="passRow"><input id="code" type="password" placeholder="Password (kam se kam 6)" minlength="6" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" required><button type="button" id="eye" aria-label="Password dikhao">👁️</button></div>
+  <div class="logo"><i data-i="lock"></i></div>
+  <h2 id="title">Password banao</h2>
+  <p class="sub">Sirf sahi password se chat khulegi</p>
+  <div id="passRow"><input id="code" type="password" placeholder="Password (kam se kam 6)" minlength="6" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" required><button type="button" class="ib" id="eye" aria-label="Password dikhao"><i data-i="eye"></i></button></div>
   <button id="open">Chat kholo</button>
 </form>
 <div id="err"></div>
 
 <div id="chat" hidden>
-  <header><b>Private chat</b><span><button id="voice" aria-label="Voice call">📞</button> <button id="video" aria-label="Video call">📹</button> <button id="clear">Sab delete</button> <button id="lock">Lock</button></span></header>
-  <div id="opts"><label for="ttl">⏱ Message delete:</label><select id="ttl"><option value="3600000">1 ghante mein</option><option value="86400000" selected>24 ghante mein</option><option value="604800000">7 din mein</option></select> <label><input type="checkbox" id="once"> 👁 Photo sirf ek baar</label></div>
+  <header><span class="ava"><i data-i="lock"></i></span><span class="name"><b>Private chat</b><small>Encrypted</small></span><button class="ib" id="voice" aria-label="Voice call"><i data-i="phone"></i></button><button class="ib" id="video" aria-label="Video call"><i data-i="video"></i></button><button class="ib" id="clear" aria-label="Sab delete"><i data-i="trash"></i></button><button class="ib" id="lock" aria-label="Lock"><i data-i="exit"></i></button></header>
+  <div id="opts"><label><i data-i="clock"></i><select id="ttl" aria-label="Message kab delete ho"><option value="3600000">1 ghante mein</option><option value="86400000" selected>24 ghante mein</option><option value="604800000">7 din mein</option></select></label> <label><input type="checkbox" id="once"> <i data-i="eye"></i> Photo ek baar</label></div>
   <div id="ask" hidden><span>Purane message abhi delete ho jayenge. Pakka?</span><button id="yes">Haan</button><button id="no">Nahi</button></div>
   <div id="call" hidden>
     <video id="remote" autoplay playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
     <video id="local" autoplay playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
-    <div id="bar"><span id="status"></span><span id="info"></span><button id="play" hidden>▶ Video aur awaaz chalao</button><button id="accept" hidden>Uthao</button><button id="mute" aria-label="Mic band ya chalu">🎙️</button><button id="camOff" aria-label="Camera band ya chalu">📷</button><button id="flip" aria-label="Camera badlo">🔄</button><button id="hang" aria-label="Call kaato">✖</button></div>
+    <div id="bar"><span id="status"></span><span id="info"></span><button id="play" hidden>Video aur awaaz chalao</button><button id="accept" aria-label="Uthao" hidden><i data-i="phone"></i><span class="sr">Uthao</span></button><button id="mute" aria-label="Mic band ya chalu"><i data-i="mic"></i></button><button id="camOff" aria-label="Camera band ya chalu"><i data-i="video"></i></button><button id="flip" aria-label="Camera badlo"><i data-i="flip"></i></button><button id="hang" aria-label="Call kaato"><i data-i="phone"></i></button></div>
   </div>
   <div id="viewer" hidden>
     <div id="stage"><img id="big" alt="Photo"></div>
-    <div id="tools"><button id="out" aria-label="Chhota karo">➖</button><button id="in" aria-label="Zoom karo">➕</button><a id="save">⬇ Save</a><button id="close">✕ Band</button></div>
+    <div id="tools"><button id="out" aria-label="Chhota karo"><i data-i="minus"></i></button><button id="in" aria-label="Zoom karo"><i data-i="plus"></i></button><a id="save"><i data-i="down"></i> Save</a><button id="close"><i data-i="x"></i> Band</button></div>
   </div>
   <div id="snap" hidden>
     <video id="cam" autoplay playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
     <img id="shot" alt="Selfie" hidden>
-    <div id="snapBar"><button id="take">📸 Khincho</button><button id="retake" hidden>Dobara</button><button id="sendShot" hidden>Bhejo</button><button id="closeShot">✕ Band</button></div>
+    <div id="snapBar"><button id="take"><i data-i="camera"></i> Khincho</button><button id="retake" hidden>Dobara</button><button id="sendShot" hidden>Bhejo</button><button id="closeShot"><i data-i="x"></i> Band</button></div>
   </div>
   <div id="list"></div>
-  <div id="ctx" hidden><span id="ctxText"></span><button type="button" id="ctxClose" aria-label="Cancel">✕</button></div>
-  <form id="send"><button type="button" id="photo" aria-label="Photo bhejo">📷</button><input type="file" id="file" accept="image/*" hidden><button type="button" id="selfie" aria-label="Selfie lo">🤳</button><button type="button" id="mic" aria-label="Voice message">🎤</button><input id="text" placeholder="Message likho" autocomplete="off" maxlength="2000"><button>Bhejo</button></form>
+  <div id="ctx" hidden><span id="ctxText"></span><button type="button" id="ctxClose" class="ib" aria-label="Cancel"><i data-i="x"></i></button></div>
+  <form id="send"><span class="field"><button type="button" id="photo" aria-label="Photo bhejo"><i data-i="image"></i></button><input type="file" id="file" accept="image/*" hidden><input id="text" placeholder="Message likho" autocomplete="off" maxlength="2000"><button type="button" id="selfie" aria-label="Selfie lo"><i data-i="camera"></i></button></span><button type="button" id="mic" aria-label="Voice message"><i data-i="mic"></i></button><button aria-label="Bhejo"><i data-i="send"></i><span class="sr">Bhejo</span></button></form>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -238,6 +274,31 @@ const TURN_URL = "";
 const DELETE_AFTER = 24 * 60 * 60 * 1000; // 24 ghante
 
 const $ = id => document.getElementById(id);
+// ---- Icons ----
+const PATHS = {
+  lock:'<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14.5v2"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:'<path d="M3 3l18 18M10.6 5.1A9.7 9.7 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.5 6.5C3.6 8.4 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 4.2-.9M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  phone:'<path d="M5 3h3.5l2 5-2.5 1.5a12 12 0 0 0 6.5 6.5L16 13.5l5 2V19a2 2 0 0 1-2 2C10.2 21 3 13.8 3 5a2 2 0 0 1 2-2z"/>',
+  video:'<rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="M15.5 10.5l6-3.5v10l-6-3.500"/>',
+  videoOff:'<path d="M3 3l18 18M11 6h1.500a3 3 0 0 1 3 3v1.500l6-3.500v10M15 17.500a3 3 0 0 1-2.500.500h-7a3 3 0 0 1-3-3V9a3 3 0 0 1 1.500-2.600"/>',
+  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+  exit:'<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.500"/><path d="M4 18l5-5 4 4 3-3 4 4"/>',
+  camera:'<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.500" r="3.500"/>',
+  mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  micOff:'<path d="M3 3l18 18M9 9v2a3 3 0 0 0 5 2.200M15 10V6a3 3 0 0 0-5.700-1.300M5 11a7 7 0 0 0 11.500 5.400M19 11a7 7 0 0 1-.400 2.300M12 18v3"/>',
+  stop:'<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>',
+  send:'<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
+  flip:'<path d="M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4"/>',
+  reply:'<path d="M9 7l-5 5 5 5M4 12h9a7 7 0 0 1 7 7"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>', plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>',
+  down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'
+};
+const icon = n => '<svg viewBox="0 0 24 24" aria-hidden="true">' + PATHS[n] + '</svg>';
+document.querySelectorAll("i[data-i]").forEach(el => el.outerHTML = icon(el.dataset.i));
 const enc = new TextEncoder(), dec = new TextDecoder();
 let key, msgs, uid, stop;
 
@@ -280,7 +341,7 @@ const toBottom = () => { if (atBottom) $("list").scrollTop = $("list").scrollHei
 const bubbles = new Map();
 let turn = 0;
 // message ka chhota roop (jawab aur edit ke liye)
-const short = t => t.startsWith(ONCE) ? "👁 Ek baar wali photo" : t.startsWith(IMG) ? "📷 Photo" : t.startsWith(AUD) ? "🎤 Voice message" : t.length > 80 ? t.slice(0, 80) + "…" : t;
+const short = t => t.startsWith(ONCE) ? "Ek baar wali photo" : t.startsWith(IMG) ? "Photo" : t.startsWith(AUD) ? "Voice message" : t.length > 80 ? t.slice(0, 80) + "…" : t;
 let ttl = DELETE_AFTER, current = new Map(), context = null, mySeen = new Set(), seenBusy = false;
 function bubble(r) {
   const el = document.createElement("div");
@@ -294,7 +355,7 @@ function bubble(r) {
   if (r.text.startsWith(ONCE + "data:image/jpeg;base64,")) {
     const v = document.createElement("button");
     v.type = "button";
-    v.textContent = r.mine ? "👁 Ek baar wali photo (abhi nahi kholi)" : "👁 Photo dekho (sirf ek baar)";
+    v.textContent = r.mine ? "Ek baar wali photo (abhi nahi kholi)" : "Photo dekho (sirf ek baar)";
     v.disabled = r.mine;
     v.onclick = () => {
       v.disabled = true;
@@ -329,11 +390,11 @@ function toggleActions(el, id) {
   if (open) return;
   const r = current.get(id), box = document.createElement("div");
   box.className = "acts";
-  const add = (label, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label; x.onclick = () => fn(x); box.append(x); };
+  const add = (pic, label, fn) => { const x = document.createElement("button"); x.type = "button"; x.innerHTML = icon(pic) + label; x.onclick = () => fn(x); box.append(x); };
   const plain = !r.text.startsWith(ONCE) && !r.text.startsWith(IMG) && !r.text.startsWith(AUD);
-  add("↩ Jawab", () => { box.remove(); setContext("reply", id); });
-  if (r.mine && plain) add("✏️ Edit", () => { box.remove(); setContext("edit", id); });
-  if (r.mine) add("🗑 Delete", x => {
+  add("reply", "Jawab", () => { box.remove(); setContext("reply", id); });
+  if (r.mine && plain) add("edit", "Edit", () => { box.remove(); setContext("edit", id); });
+  if (r.mine) add("trash", "Delete", x => {
     if (x.textContent !== "Pakka delete?") { x.textContent = "Pakka delete?"; return; }
     r.ref.delete(); r.edits.forEach(e => e.delete());
     if (context && context.id === id) clearContext();
@@ -344,7 +405,7 @@ function toggleActions(el, id) {
 function setContext(mode, id) {
   const r = current.get(id), was = context && context.mode;
   context = {mode, id};
-  $("ctxText").textContent = (mode === "edit" ? "✏️ Edit: " : "↩ Jawab: ") + short(r.text);
+  $("ctxText").textContent = (mode === "edit" ? "Edit: " : "Jawab: ") + short(r.text);
   $("ctx").hidden = false;
   if (mode === "edit") $("text").value = r.text; else if (was === "edit") $("text").value = "";
   $("text").focus();
@@ -475,8 +536,8 @@ $("login").onsubmit = async e => {
   } catch (x) { $("err").textContent = x.message; }
 };
 let first = "";
-function hidePass(hide) { $("code").type = hide ? "password" : "text"; $("eye").textContent = hide ? "👁️" : "🙈"; }
-function resetForm() { first = ""; $("code").value = ""; hidePass(true); $("title").textContent = "🔒 Password banao"; }
+function hidePass(hide) { $("code").type = hide ? "password" : "text"; $("eye").innerHTML = icon(hide ? "eye" : "eyeOff"); }
+function resetForm() { first = ""; $("code").value = ""; hidePass(true); $("title").textContent = "Password banao"; }
 $("eye").onclick = () => hidePass($("code").type === "text");
 $("send").onsubmit = async e => {
   e.preventDefault();
@@ -539,7 +600,7 @@ $("mic").onclick = async () => {
     r.onstop = async () => {
       clearTimeout(timer);
       stream.getTracks().forEach(t => t.stop());
-      rec = null; $("mic").textContent = "🎤";
+      rec = null; $("mic").innerHTML = icon("mic"); $("mic").className = "";
       if (r.cancelled || !key) return;
       $("err").textContent = "Voice ja rahi hai...";
       try {
@@ -551,8 +612,8 @@ $("mic").onclick = async () => {
       } catch (x) { $("err").textContent = "Voice nahi gayi: " + x.message; }
     };
     rec = r; r.start();
-    $("mic").textContent = "⏹";
-    $("err").textContent = "Record ho raha hai. Bhejne ke liye ⏹ dabao.";
+    $("mic").innerHTML = icon("stop"); $("mic").className = "on";
+    $("err").textContent = "Record ho raha hai. Bhejne ke liye laal button dabao.";
   } catch (x) { $("err").textContent = "Mic ki permission do: " + x.message; }
   finally { asking = false; }
 };
@@ -583,7 +644,7 @@ function endCall(tell) {
   if (c.pc) c.pc.close();
   $("remote").srcObject = $("local").srcObject = null;
   $("local").style.transform = "";
-  $("mute").textContent = "🎙️"; $("camOff").textContent = "📷"; $("mute").className = $("camOff").className = "";
+  $("mute").innerHTML = icon("mic"); $("camOff").innerHTML = icon("video"); $("mute").className = $("camOff").className = "";
   $("call").hidden = true;
 }
 // Kuch app camera na dete hain na mana karte hain: hamesha wait mat karo
@@ -676,11 +737,11 @@ function toggle(kind, button, on, off) {
   const t = call.stream.getTracks().find(x => x.kind === kind);
   if (!t) return;
   t.enabled = !t.enabled;
-  $(button).textContent = t.enabled ? on : off;
+  $(button).innerHTML = icon(t.enabled ? on : off);
   $(button).classList.toggle("off", !t.enabled);
 }
-$("mute").onclick = () => toggle("audio", "mute", "🎙️", "🔇");
-$("camOff").onclick = () => toggle("video", "camOff", "📷", "🚫");
+$("mute").onclick = () => toggle("audio", "mute", "mic", "micOff");
+$("camOff").onclick = () => toggle("video", "camOff", "video", "videoOff");
 $("flip").onclick = async () => {
   const c = call;
   if (!c || !c.pc || c.flipping) return;
@@ -817,7 +878,9 @@ $("sendShot").onclick = async () => {
   } catch (e) { $("err").textContent = "Selfie nahi gayi: " + e.message; }
 };
 $("clear").onclick = async () => {
-  if ($("clear").textContent !== "Pakka?") { $("clear").textContent = "Pakka?"; setTimeout(() => $("clear").textContent = "Sab delete", 3000); return; }
+  const reset = () => $("clear").innerHTML = icon("trash");
+  if ($("clear").textContent !== "Pakka?") { $("clear").textContent = "Pakka?"; setTimeout(reset, 3000); return; }
+  reset();
   (await msgs.get()).docs.forEach(d => d.ref.delete());
 };
 function lockApp() { $("once").checked = false; context = null; $("ctx").hidden = $("ask").hidden = true; $("text").value = ""; current = new Map(); mySeen = new Set(); ttl = DELETE_AFTER; opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
