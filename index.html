@@ -40,10 +40,10 @@ header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(-
 .name small{display:block;color:var(--mute);font-size:11px}
 header .ib{width:36px;height:36px}
 #clear{width:auto;min-width:36px;padding:0 8px;border-radius:18px;font-size:12px}
-#opts,#ask,#ctx{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 12px;font-size:12px;color:var(--mute)}
+#opts,#ask,#ctx,.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 12px;font-size:12px;color:var(--mute)}
 #opts label{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:5px 11px}
 #ttl{background:var(--card);border:0;outline:0;font-weight:600;color:var(--fg)}
-#ask button{padding:7px 14px;font-size:12px}
+#ask button,.bar button{padding:7px 14px;font-size:12px}
 #once{flex:none;width:15px;height:15px;margin:0;padding:0;accent-color:#8b5cf6}
 #ctx{background:var(--panel)}
 #ctxText{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid #8b5cf6;padding-left:8px}
@@ -69,6 +69,19 @@ small{display:block;opacity:.65;font-size:10.5px}
 #send #mic{background:var(--card);border:1px solid var(--line);color:#c9c4ff}
 #send #mic.on{background:var(--red);color:#fff;animation:pulse 1.2s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 7px #ef445933}}
+.reacts{display:flex;gap:4px;justify-content:flex-end}
+.reacts:empty{display:none}
+.reacts span{background:#0005;border-radius:12px;padding:1px 7px;font-size:13px}
+.acts .emo{background:none;padding:4px;font-size:21px}
+.loc{display:flex;align-items:center;gap:8px;background:#0003;border-radius:12px;padding:10px 13px;color:#fff;text-decoration:none;font-weight:600;font-size:13px}
+@media (max-width:430px){.ava{display:none}}
+header{gap:6px}
+#calc{position:fixed;inset:0;z-index:10;background:#000;display:flex;flex-direction:column;justify-content:flex-end;padding:16px}
+#disp{color:#fff;font-size:52px;text-align:right;padding:12px 8px;overflow:hidden;white-space:nowrap;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#keys{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+#keys button{background:#2a2a2e;border-radius:40px;height:68px;font-size:26px;padding:0}
+#keys button.op{background:#ff9f0a}
+#keys button.wide{grid-column:span 2}
 /* call */
 #call{position:fixed;inset:0;background:#05050a;z-index:5;display:flex;flex-direction:column}
 #remote{flex:1;min-height:0;width:100%;object-fit:contain;background:#05050a}
@@ -99,6 +112,7 @@ small{display:block;opacity:.65;font-size:10.5px}
 #snapBar #take,#snapBar #sendShot{background:var(--grad)}
 </style>
 
+<div id="calc" hidden><div id="disp">0</div><div id="keys"></div></div>
 <form id="login">
   <div class="logo"><i data-i="lock"></i></div>
   <h2 id="title">Password banao</h2>
@@ -109,9 +123,10 @@ small{display:block;opacity:.65;font-size:10.5px}
 <div id="err"></div>
 
 <div id="chat" hidden>
-  <header><span class="ava"><i data-i="lock"></i></span><span class="name"><b>Private chat</b><small>Encrypted</small></span><button class="ib" id="voice" aria-label="Voice call"><i data-i="phone"></i></button><button class="ib" id="video" aria-label="Video call"><i data-i="video"></i></button><button class="ib" id="clear" aria-label="Sab delete"><i data-i="trash"></i></button><button class="ib" id="lock" aria-label="Lock"><i data-i="exit"></i></button></header>
+  <header><span class="ava"><i data-i="lock"></i></span><span class="name"><b>Private chat</b><small id="subline">Encrypted</small></span><button class="ib" id="voice" aria-label="Voice call"><i data-i="phone"></i></button><button class="ib" id="video" aria-label="Video call"><i data-i="video"></i></button><button class="ib" id="clear" aria-label="Sab delete"><i data-i="trash"></i></button><button class="ib" id="panic" aria-label="Panic: calculator dikhao"><i data-i="alert"></i></button><button class="ib" id="lock" aria-label="Lock"><i data-i="exit"></i></button></header>
   <div id="opts"><label><i data-i="clock"></i><select id="ttl" aria-label="Message kab delete ho"><option value="3600000">1 ghante mein</option><option value="86400000" selected>24 ghante mein</option><option value="604800000">7 din mein</option></select></label> <label><input type="checkbox" id="once"> <i data-i="eye"></i> Photo ek baar</label></div>
   <div id="ask" hidden><span>Purane message abhi delete ho jayenge. Pakka?</span><button id="yes">Haan</button><button id="no">Nahi</button></div>
+  <div id="askLoc" class="bar" hidden><span>Apni location dost ko bhejein?</span><button id="locYes">Haan</button><button id="locNo">Nahi</button></div>
   <div id="call" hidden>
     <video id="remote" autoplay playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
     <video id="local" autoplay playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
@@ -128,7 +143,7 @@ small{display:block;opacity:.65;font-size:10.5px}
   </div>
   <div id="list"></div>
   <div id="ctx" hidden><span id="ctxText"></span><button type="button" id="ctxClose" class="ib" aria-label="Cancel"><i data-i="x"></i></button></div>
-  <form id="send"><span class="field"><button type="button" id="photo" aria-label="Photo bhejo"><i data-i="image"></i></button><input type="file" id="file" accept="image/*" hidden><input id="text" placeholder="Message likho" autocomplete="off" maxlength="2000"><button type="button" id="selfie" aria-label="Selfie lo"><i data-i="camera"></i></button></span><button type="button" id="mic" aria-label="Voice message"><i data-i="mic"></i></button><button id="go" aria-label="Bhejo"><i data-i="send"></i><span class="sr">Bhejo</span></button></form>
+  <form id="send"><span class="field"><button type="button" id="photo" aria-label="Photo bhejo"><i data-i="image"></i></button><input type="file" id="file" accept="image/*" hidden><input id="text" placeholder="Message likho" autocomplete="off" maxlength="2000"><button type="button" id="loc" aria-label="Location bhejo"><i data-i="pin"></i></button><button type="button" id="selfie" aria-label="Selfie lo"><i data-i="camera"></i></button></span><button type="button" id="mic" aria-label="Voice message"><i data-i="mic"></i></button><button id="go" aria-label="Bhejo"><i data-i="send"></i><span class="sr">Bhejo</span></button></form>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -294,6 +309,8 @@ const PATHS = {
   reply:'<path d="M9 7l-5 5 5 5M4 12h9a7 7 0 0 1 7 7"/>',
   edit:'<path d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>', plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>',
+  pin:'<path d="M12 21s-7-6-7-11.5a7 7 0 0 1 14 0C19 15 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  alert:'<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8 7h8M8.500 12h.010M12 12h.010M15.500 12h.010M8.500 16h.010M12 16h.010M15.500 16h.010"/>',
   down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'
 };
 const icon = n => '<svg viewBox="0 0 24 24" aria-hidden="true">' + PATHS[n] + '</svg>';
@@ -303,6 +320,10 @@ let key, msgs, uid, stop;
 
 const b64 = a => { const u = new Uint8Array(a); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 const ONCE = "\u0001ONCE:"; // ek baar dekhne wali photo
+const REACT = "\u0001REACT:"; // ❤️ jaise reaction
+const TYPING = "\u0001TYPE:"; // likh raha hai
+const LOC = "\u0001LOC:";     // location
+const EMOJIS = ["❤️", "👍", "😂", "😮", "😢", "🙏"];
 const REP = "\u0001REP:";   // jawab (reply)
 const EDIT = "\u0001EDIT:"; // message badalna
 const SEEN = "\u0001SEEN:"; // padh liya
@@ -340,7 +361,7 @@ const toBottom = () => { if (atBottom) $("list").scrollTop = $("list").scrollHei
 const bubbles = new Map();
 let turn = 0;
 // message ka chhota roop (jawab aur edit ke liye)
-const short = t => t.startsWith(ONCE) ? "Ek baar wali photo" : t.startsWith(IMG) ? "Photo" : t.startsWith(AUD) ? "Voice message" : t.length > 80 ? t.slice(0, 80) + "…" : t;
+const short = t => t.startsWith(LOC) ? "Location" : t.startsWith(ONCE) ? "Ek baar wali photo" : t.startsWith(IMG) ? "Photo" : t.startsWith(AUD) ? "Voice message" : t.length > 80 ? t.slice(0, 80) + "…" : t;
 let ttl = DELETE_AFTER, current = new Map(), context = null, mySeen = new Set(), seenBusy = false;
 function bubble(r) {
   const el = document.createElement("div");
@@ -351,7 +372,17 @@ function bubble(r) {
     q.textContent = r.quote === null ? "Delete ho chuka message" : r.quote;
     el.append(q);
   }
-  if (r.text.startsWith(ONCE + "data:image/jpeg;base64,")) {
+  if (r.text.startsWith(LOC)) {
+    const [lat, lng] = r.text.slice(LOC.length).split(",").map(Number);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      const a = document.createElement("a");
+      a.className = "loc"; a.target = "_blank"; a.rel = "noopener noreferrer";
+      a.href = "https://www.google.com/maps?q=" + lat + "," + lng;
+      a.innerHTML = icon("pin") + "Location: map par dekho";
+      a.onclick = () => { picking = Date.now(); }; // map dekhte waqt turant lock na ho
+      el.append(a);
+    }
+  } else if (r.text.startsWith(ONCE + "data:image/jpeg;base64,")) {
     const v = document.createElement("button");
     v.type = "button";
     v.textContent = r.mine ? "Ek baar wali photo (abhi nahi kholi)" : "Photo dekho (sirf ek baar)";
@@ -375,6 +406,9 @@ function bubble(r) {
     au.src = r.text.slice(AUD.length);
     el.append(au);
   } else el.append(r.text);
+  const reacts = document.createElement("div");
+  reacts.className = "reacts";
+  el.append(reacts);
   const foot = document.createElement("div"), t = document.createElement("small"), more = document.createElement("button");
   foot.className = "foot";
   more.type = "button"; more.className = "more"; more.textContent = "⋯"; more.setAttribute("aria-label", "Message ke option");
@@ -390,12 +424,18 @@ function toggleActions(el, id) {
   const r = current.get(id), box = document.createElement("div");
   box.className = "acts";
   const add = (pic, label, fn) => { const x = document.createElement("button"); x.type = "button"; x.innerHTML = icon(pic) + label; x.onclick = () => fn(x); box.append(x); };
-  const plain = !r.text.startsWith(ONCE) && !r.text.startsWith(IMG) && !r.text.startsWith(AUD);
+  const plain = !r.text.startsWith(LOC) && !r.text.startsWith(ONCE) && !r.text.startsWith(IMG) && !r.text.startsWith(AUD);
+  for (const e of EMOJIS) {
+    const x = document.createElement("button");
+    x.type = "button"; x.className = "emo"; x.textContent = e;
+    x.onclick = () => { box.remove(); react(id, e); };
+    box.append(x);
+  }
   add("reply", "Jawab", () => { box.remove(); setContext("reply", id); });
   if (r.mine && plain) add("edit", "Edit", () => { box.remove(); setContext("edit", id); });
   if (r.mine) add("trash", "Delete", x => {
     if (x.textContent !== "Pakka delete?") { x.textContent = "Pakka delete?"; return; }
-    r.ref.delete(); r.edits.forEach(e => e.delete());
+    r.ref.delete(); r.edits.forEach(e => e.delete()); r.reacts.forEach(e => e.ref.delete());
     if (context && context.id === id) clearContext();
   });
   el.append(box);
@@ -432,7 +472,7 @@ async function show(snap) {
   if (setting) { const v = +setting.text.slice(SET.length); if ([3600000, 86400000, 604800000].includes(v)) ttl = v; }
   if ($("ask").hidden) $("ttl").value = String(ttl);
 
-  const rows = [], edits = [], seen = new Set(), mineSeen = [], theirSeen = [];
+  const reacts = [], typing = [], rows = [], edits = [], seen = new Set(), mineSeen = [], theirSeen = [];
   for (const x of items) {
     if (x === setting) continue;
     if (Date.now() - x.at > ttl) { x.ref.delete(); continue; }
@@ -442,11 +482,13 @@ async function show(snap) {
       if (t.startsWith(CALL)) {
         if (Date.now() - x.at > 120000) x.ref.delete();
         else if (x.from !== uid && !handled.has(x.iv)) { handled.add(x.iv); onSignal(JSON.parse(t.slice(CALL.length)), x.at, x.ref); }
-      } else if (t.startsWith(EDIT)) edits.push({...JSON.parse(t.slice(EDIT.length)), from: x.from, ref: x.ref});
+      } else if (t.startsWith(REACT)) reacts.push({...JSON.parse(t.slice(REACT.length)), from: x.from, ref: x.ref, at: x.at});
+      else if (t.startsWith(TYPING)) { if (x.from !== uid && Date.now() - x.at < 15000) typing.push(x.id); }
+      else if (t.startsWith(EDIT)) edits.push({...JSON.parse(t.slice(EDIT.length)), from: x.from, ref: x.ref});
       else if (t.startsWith(SEEN)) {
         (x.from === uid ? mineSeen : theirSeen).push({ids: JSON.parse(t.slice(SEEN.length)), ref: x.ref});
       } else {
-        const row = {id: x.id, ref: x.ref, mine: x.from === uid, from: x.from, at: x.at, text: t, to: null, edits: [], edited: false};
+        const row = {id: x.id, ref: x.ref, mine: x.from === uid, from: x.from, at: x.at, text: t, to: null, edits: [], reacts: [], edited: false};
         if (t.startsWith(REP)) { const o = JSON.parse(t.slice(REP.length)); row.text = String(o.text); row.to = String(o.to); }
         rows.push(row);
       }
@@ -457,6 +499,11 @@ async function show(snap) {
     const r = byId.get(e.to);
     if (r && r.from === e.from) { r.text = String(e.text); r.edited = true; r.edits.push(e.ref); } // sirf apna message badal sakte ho
   }
+  for (const e of reacts.sort((a, b) => a.at - b.at)) {
+    const r = byId.get(e.to);
+    if (r && (e.e === "" || EMOJIS.includes(e.e))) r.reacts.push(e);
+  }
+  showTyping(typing);
   theirSeen.forEach(v => v.ids.forEach(i => seen.add(i)));
   current = byId;
   if (context && !byId.has(context.id)) clearContext();
@@ -474,6 +521,8 @@ async function show(snap) {
       if (el) el.replaceWith(fresh);
       bubbles.set(r.id, el = fresh);
     }
+    const mineLast = new Map(r.reacts.map(e => [e.from, e.e])); // har aadmi ka aakhri reaction
+    el.querySelector(".reacts").replaceChildren(...[...mineLast.values()].filter(Boolean).map(e => { const x = document.createElement("span"); x.textContent = e; return x; }));
     el.querySelector("small").textContent = (r.edited ? "edit kiya · " : "") + new Date(r.at).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) + (r.mine ? (seen.has(r.id) ? " ✓✓" : " ✓") : "");
     if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null);
   });
@@ -491,6 +540,92 @@ async function markSeen(rows, mineSeen) {
   catch (e) { theirs.forEach(i => mySeen.delete(i)); }
   seenBusy = false;
 }
+
+// ---- Reaction: wahi dobara dabao to hat jata hai ----
+async function react(id, e) {
+  const r = current.get(id);
+  if (!r) return;
+  const old = r.reacts.filter(x => x.from === uid), last = old.length ? old[old.length - 1].e : "";
+  try { await post(REACT + JSON.stringify({to: id, e: last === e ? "" : e})); old.forEach(x => x.ref.delete()); }
+  catch (x) { $("err").textContent = x.message; }
+}
+// ---- Likh raha hai ----
+let typingSeen = "", typingTimer = 0, typingSent = 0, typingIdle = 0, myTyping = [];
+function setSub(on) { $("subline").textContent = on ? "likh raha hai..." : "Encrypted"; }
+function showTyping(ids) {
+  const id = ids[ids.length - 1];
+  if (!id) { typingSeen = ""; clearTimeout(typingTimer); return setSub(false); }
+  if (id === typingSeen) return;
+  typingSeen = id; setSub(true);
+  clearTimeout(typingTimer); typingTimer = setTimeout(() => setSub(false), 7000);
+}
+function stopTyping() {
+  clearTimeout(typingIdle); typingSent = 0;
+  myTyping.splice(0).forEach(p => p.then(ref => ref && ref.delete(), () => {}));
+}
+$("text").addEventListener("input", () => {
+  if (!key || !$("text").value.trim()) return stopTyping();
+  clearTimeout(typingIdle); typingIdle = setTimeout(stopTyping, 5000);
+  if (Date.now() - typingSent < 4000) return; // baar baar nahi bhejte, data aur limit bachane ke liye
+  const old = myTyping.splice(0);
+  typingSent = Date.now();
+  myTyping.push(post(TYPING + typingSent));
+  old.forEach(p => p.then(ref => ref && ref.delete(), () => {}));
+});
+// ---- Location ----
+$("loc").onclick = () => $("askLoc").hidden = false;
+$("locNo").onclick = () => $("askLoc").hidden = true;
+$("locYes").onclick = () => {
+  $("askLoc").hidden = true;
+  const fail = () => $("err").textContent = "Location nahi mili. Phone ki location chalu karo aur permission do. HopWeb na chale to Chrome mein try karo.";
+  if (!navigator.geolocation) return fail();
+  $("err").textContent = "Location dhoondh rahe hain...";
+  const room = msgs;
+  navigator.geolocation.getCurrentPosition(async p => {
+    if (!key || msgs !== room) return; // beech mein lock ho gaya
+    try { await post(LOC + p.coords.latitude.toFixed(6) + "," + p.coords.longitude.toFixed(6)); $("err").textContent = ""; }
+    catch (x) { $("err").textContent = x.message; }
+  }, fail, {enableHighAccuracy: true, timeout: 20000});
+};
+// ---- 2 minute kuch na karo to lock ----
+const IDLE = 2 * 60 * 1000;
+let lastTouch = Date.now();
+for (const ev of ["pointerdown", "keydown", "input", "touchstart", "touchmove", "wheel"]) document.addEventListener(ev, () => lastTouch = Date.now(), {passive:true, capture:true});
+setInterval(() => {
+  if (!key) return;
+  if (call || rec) lastTouch = Date.now();
+  else if (Date.now() - lastTouch > IDLE) lockApp();
+}, 5000);
+// ---- Panic: turant lock aur calculator. Wapas aane ke liye upar ke number ko 2 second dabaye rakho ----
+let acc = null, op = "", fresh = true, hold = 0;
+const calc = (a, o, b) => o === "+" ? a + b : o === "−" ? a - b : o === "×" ? a * b : o === "÷" ? a / b : b;
+function press(k) {
+  const d = $("disp"), v = parseFloat(d.textContent);
+  if (/^[0-9.]$/.test(k)) {
+    if (fresh) { d.textContent = k === "." ? "0." : k; fresh = false; }
+    else if (d.textContent.length < 12 && !(k === "." && d.textContent.includes("."))) d.textContent = d.textContent === "0" && k !== "." ? k : d.textContent + k;
+  } else if (k === "C") { d.textContent = "0"; acc = null; op = ""; fresh = true; }
+  else if (k === "±") d.textContent = String(-v);
+  else if (k === "%") d.textContent = String(v / 100);
+  else {
+    if (!fresh || acc === null) acc = acc === null ? v : calc(acc, op, v);
+    d.textContent = Number.isFinite(acc) ? String(+acc.toPrecision(10)) : "Error";
+    op = k === "=" ? "" : k; fresh = true;
+    if (k === "=" || !Number.isFinite(acc)) acc = null;
+  }
+}
+for (const k of ["C","±","%","÷","7","8","9","×","4","5","6","−","1","2","3","+","0",".","="]) {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = k;
+  if ("÷×−+=".includes(k)) b.className = "op";
+  if (k === "0") b.className = "wide";
+  b.onclick = () => press(k);
+  $("keys").append(b);
+}
+$("panic").onclick = () => { lockApp(); press("C"); $("calc").hidden = false; };
+$("disp").addEventListener("pointerdown", () => { clearTimeout(hold); hold = setTimeout(() => $("calc").hidden = true, 2000); });
+for (const ev of ["pointerup", "pointerleave", "pointercancel"]) $("disp").addEventListener(ev, () => clearTimeout(hold));
+$("disp").addEventListener("contextmenu", e => e.preventDefault());
 
 // ---- Delete ka time badalna ----
 const saveTtl = v => post(SET + v).catch(x => $("err").textContent = x.message);
@@ -531,7 +666,7 @@ $("login").onsubmit = async e => {
     msgs = room.collection("messages");
     stop = msgs.orderBy("at").onSnapshot(show, x => $("err").textContent = x.message);
     resetForm(); $("err").textContent = "";
-    $("login").hidden = true; $("chat").hidden = false;
+    $("login").hidden = true; $("chat").hidden = false; lastTouch = Date.now();
   } catch (x) { $("err").textContent = x.message; }
 };
 let first = "";
@@ -543,6 +678,7 @@ for (const id of ["go", "ctxClose"]) $(id).addEventListener("mousedown", e => e.
 $("send").onsubmit = async e => {
   e.preventDefault();
   $("text").focus();
+  stopTyping();
   const t = $("text").value.trim();
   if (!t) return;
   const was = context;
@@ -885,7 +1021,7 @@ $("clear").onclick = async () => {
   reset();
   (await msgs.get()).docs.forEach(d => d.ref.delete());
 };
-function lockApp() { $("once").checked = false; context = null; $("ctx").hidden = $("ask").hidden = true; $("text").value = ""; current = new Map(); mySeen = new Set(); ttl = DELETE_AFTER; opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
+function lockApp() { stopTyping(); typingSeen = ""; setSub(false); $("askLoc").hidden = true; $("once").checked = false; context = null; $("ctx").hidden = $("ask").hidden = true; $("text").value = ""; current = new Map(); mySeen = new Set(); ttl = DELETE_AFTER; opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
 $("lock").onclick = lockApp;
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (key && !picking && !call) lockApp(); }
