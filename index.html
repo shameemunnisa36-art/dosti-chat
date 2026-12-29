@@ -15,7 +15,18 @@ audio{display:block;width:230px;max-width:100%}
 [hidden]{display:none!important}
 input{flex:1;min-width:0;background:#1a1a21;color:inherit;border:1px solid #2c2c36;border-radius:12px;padding:12px;font:inherit}
 button{background:#8b5cf6;color:#fff;border:0;border-radius:12px;padding:12px 16px;font:inherit}
-header{display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:1px solid #2c2c36}
+header{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid #2c2c36}
+header button,#opts button,#ask button,#ctx button{padding:8px 11px}
+#opts,#ask,#ctx{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;font-size:14px}
+#ttl{background:#1a1a21;color:inherit;border:1px solid #2c2c36;border-radius:10px;padding:6px;font:inherit}
+#ctxText{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid #8b5cf6;padding-left:8px}
+.q{display:block;border-left:3px solid #c4b5fd;padding-left:8px;margin-bottom:4px;font-size:13px;opacity:.8}
+.foot{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+.foot small{display:inline}
+.more{background:none;padding:0 6px;font-size:18px;line-height:1;opacity:.7}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.acts button{background:#2c2c36;padding:6px 10px;font-size:13px}
+#bar button{padding:10px 12px}
 #chat{flex:1;display:flex;flex-direction:column;min-height:0}
 #list{flex:1;min-height:0;overscroll-behavior:contain;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 .m{flex-shrink:0;background:#1a1a21;border-radius:14px;padding:8px 12px;max-width:80%;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -54,11 +65,13 @@ small{display:block;opacity:.6;font-size:11px}
 <div id="err"></div>
 
 <div id="chat" hidden>
-  <header><b>Private chat</b><span><button id="video" aria-label="Video call">📹</button> <button id="clear">Sab delete</button> <button id="lock">Lock</button></span></header>
+  <header><b>Private chat</b><span><button id="voice" aria-label="Voice call">📞</button> <button id="video" aria-label="Video call">📹</button> <button id="clear">Sab delete</button> <button id="lock">Lock</button></span></header>
+  <div id="opts"><label for="ttl">⏱ Message delete:</label><select id="ttl"><option value="3600000">1 ghante mein</option><option value="86400000" selected>24 ghante mein</option><option value="604800000">7 din mein</option></select></div>
+  <div id="ask" hidden><span>Purane message abhi delete ho jayenge. Pakka?</span><button id="yes">Haan</button><button id="no">Nahi</button></div>
   <div id="call" hidden>
     <video id="remote" autoplay playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
     <video id="local" autoplay playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
-    <div id="bar"><span id="status"></span><span id="info"></span><button id="play" hidden>▶ Video aur awaaz chalao</button><button id="accept" hidden>Uthao</button><button id="hang">Kaato</button></div>
+    <div id="bar"><span id="status"></span><span id="info"></span><button id="play" hidden>▶ Video aur awaaz chalao</button><button id="accept" hidden>Uthao</button><button id="mute">🎙️ Mic band</button><button id="camOff">📷 Camera band</button><button id="flip">🔄 Camera badlo</button><button id="hang">Kaato</button></div>
   </div>
   <div id="viewer" hidden>
     <div id="stage"><img id="big" alt="Photo"></div>
@@ -70,6 +83,7 @@ small{display:block;opacity:.6;font-size:11px}
     <div id="snapBar"><button id="take">📸 Khincho</button><button id="retake" hidden>Dobara</button><button id="sendShot" hidden>Bhejo</button><button id="closeShot">✕ Band</button></div>
   </div>
   <div id="list"></div>
+  <div id="ctx" hidden><span id="ctxText"></span><button type="button" id="ctxClose" aria-label="Cancel">✕</button></div>
   <form id="send"><button type="button" id="photo" aria-label="Photo bhejo">📷</button><input type="file" id="file" accept="image/*" hidden><button type="button" id="selfie" aria-label="Selfie lo">🤳</button><button type="button" id="mic" aria-label="Voice message">🎤</button><input id="text" placeholder="Message likho" autocomplete="off" maxlength="2000"><button>Bhejo</button></form>
 </div>
 
@@ -219,6 +233,10 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 let key, msgs, uid, stop;
 
 const b64 = a => { const u = new Uint8Array(a); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+const REP = "\u0001REP:";   // jawab (reply)
+const EDIT = "\u0001EDIT:"; // message badalna
+const SEEN = "\u0001SEEN:"; // padh liya
+const SET = "\u0001SET:";   // delete ka time
 const CALL = "\u0001CALL:"; // video call ka signal (yeh bhi encrypted)
 const AUD = "\u0001AUD:"; // voice message ki pehchaan
 const IMG = "\u0001IMG:"; // photo wale message ki pehchaan
@@ -251,9 +269,18 @@ let atBottom = true;
 const toBottom = () => { if (atBottom) $("list").scrollTop = $("list").scrollHeight; };
 const bubbles = new Map();
 let turn = 0;
+// message ka chhota roop (jawab aur edit ke liye)
+const short = t => t.startsWith(IMG) ? "📷 Photo" : t.startsWith(AUD) ? "🎤 Voice message" : t.length > 80 ? t.slice(0, 80) + "…" : t;
+let ttl = DELETE_AFTER, current = new Map(), context = null, mySeen = new Set(), seenBusy = false;
 function bubble(r) {
   const el = document.createElement("div");
   el.className = "m" + (r.mine ? " me" : "");
+  if (r.to) {
+    const q = document.createElement("span");
+    q.className = "q";
+    q.textContent = r.quote === null ? "Delete ho chuka message" : r.quote;
+    el.append(q);
+  }
   if (r.text.startsWith(IMG + "data:image/jpeg;base64,")) {
     const img = new Image();
     img.alt = "Photo";
@@ -266,39 +293,132 @@ function bubble(r) {
     au.controls = true;
     au.src = r.text.slice(AUD.length);
     el.append(au);
-  } else el.textContent = r.text;
-  const t = document.createElement("small");
-  t.textContent = new Date(r.at).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
-  el.append(t);
+  } else el.append(r.text);
+  const foot = document.createElement("div"), t = document.createElement("small"), more = document.createElement("button");
+  foot.className = "foot";
+  more.type = "button"; more.className = "more"; more.textContent = "⋯"; more.setAttribute("aria-label", "Message ke option");
+  more.onclick = () => toggleActions(el, r.id);
+  foot.append(t, more);
+  el.append(foot);
   return el;
 }
+function toggleActions(el, id) {
+  const open = el.querySelector(".acts");
+  document.querySelectorAll(".acts").forEach(x => x.remove());
+  if (open) return;
+  const r = current.get(id), box = document.createElement("div");
+  box.className = "acts";
+  const add = (label, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label; x.onclick = () => fn(x); box.append(x); };
+  const plain = !r.text.startsWith(IMG) && !r.text.startsWith(AUD);
+  add("↩ Jawab", () => { box.remove(); setContext("reply", id); });
+  if (r.mine && plain) add("✏️ Edit", () => { box.remove(); setContext("edit", id); });
+  if (r.mine) add("🗑 Delete", x => {
+    if (x.textContent !== "Pakka delete?") { x.textContent = "Pakka delete?"; return; }
+    r.ref.delete(); r.edits.forEach(e => e.delete());
+    if (context && context.id === id) clearContext();
+  });
+  el.append(box);
+  box.scrollIntoView({block:"nearest"});
+}
+function setContext(mode, id) {
+  const r = current.get(id), was = context && context.mode;
+  context = {mode, id};
+  $("ctxText").textContent = (mode === "edit" ? "✏️ Edit: " : "↩ Jawab: ") + short(r.text);
+  $("ctx").hidden = false;
+  if (mode === "edit") $("text").value = r.text; else if (was === "edit") $("text").value = "";
+  $("text").focus();
+}
+function clearContext() {
+  if (context && context.mode === "edit") $("text").value = "";
+  context = null; $("ctx").hidden = true;
+}
+$("ctxClose").onclick = clearContext;
+
 async function show(snap) {
-  const mine = ++turn, rows = [];
+  const mine = ++turn, items = [];
   for (const d of snap.docs) {
     const m = d.data(), at = m.at ? m.at.toMillis() : Date.now();
-    if (Date.now() - at > DELETE_AFTER) { d.ref.delete(); continue; }
+    let text = null;
+    try { text = await openText(m); } catch (e) {}
+    items.push({id: d.id, ref: d.ref, from: m.uid, iv: m.iv, at, text});
+  }
+  if (mine !== turn || !key) return;
+
+  // pehle delete ka time pata karo (sabse naya wala lagta hai)
+  let setting = null;
+  for (const x of items) if (x.text && x.text.startsWith(SET)) { if (setting) setting.ref.delete(); setting = x; }
+  ttl = DELETE_AFTER;
+  if (setting) { const v = +setting.text.slice(SET.length); if ([3600000, 86400000, 604800000].includes(v)) ttl = v; }
+  if ($("ask").hidden) $("ttl").value = String(ttl);
+
+  const rows = [], edits = [], seen = new Set(), mineSeen = [], theirSeen = [];
+  for (const x of items) {
+    if (x === setting) continue;
+    if (Date.now() - x.at > ttl) { x.ref.delete(); continue; }
+    const t = x.text;
+    if (t === null) continue;
     try {
-      const text = await openText(m);
-      if (!text.startsWith(CALL)) { rows.push({id: m.iv, text, mine: m.uid === uid, at}); continue; }
-      if (Date.now() - at > 120000) d.ref.delete();
-      else if (m.uid !== uid && !handled.has(m.iv)) {
-        handled.add(m.iv);
-        onSignal(JSON.parse(text.slice(CALL.length)), at, d.ref);
+      if (t.startsWith(CALL)) {
+        if (Date.now() - x.at > 120000) x.ref.delete();
+        else if (x.from !== uid && !handled.has(x.iv)) { handled.add(x.iv); onSignal(JSON.parse(t.slice(CALL.length)), x.at, x.ref); }
+      } else if (t.startsWith(EDIT)) edits.push({...JSON.parse(t.slice(EDIT.length)), from: x.from, ref: x.ref});
+      else if (t.startsWith(SEEN)) {
+        (x.from === uid ? mineSeen : theirSeen).push({ids: JSON.parse(t.slice(SEEN.length)), ref: x.ref});
+      } else {
+        const row = {id: x.id, ref: x.ref, mine: x.from === uid, from: x.from, at: x.at, text: t, to: null, edits: [], edited: false};
+        if (t.startsWith(REP)) { const o = JSON.parse(t.slice(REP.length)); row.text = String(o.text); row.to = String(o.to); }
+        rows.push(row);
       }
     } catch (e) {}
   }
-  if (mine !== turn || !key) return;
+  const byId = new Map(rows.map(r => [r.id, r]));
+  for (const e of edits) {
+    const r = byId.get(e.to);
+    if (r && r.from === e.from) { r.text = String(e.text); r.edited = true; r.edits.push(e.ref); } // sirf apna message badal sakte ho
+  }
+  theirSeen.forEach(v => v.ids.forEach(i => seen.add(i)));
+  current = byId;
+  if (context && !byId.has(context.id)) clearContext();
+
   const list = $("list");
   atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-  const keep = new Set(rows.map(r => r.id));
-  for (const [id, el] of bubbles) if (!keep.has(id)) { el.remove(); bubbles.delete(id); }
+  for (const [id, el] of bubbles) if (!byId.has(id)) { el.remove(); bubbles.delete(id); }
   rows.forEach((r, i) => {
-    if (!bubbles.has(r.id)) bubbles.set(r.id, bubble(r));
-    const el = bubbles.get(r.id);
+    r.quote = r.to ? (byId.has(r.to) ? short(byId.get(r.to).text) : null) : null;
+    const sig = JSON.stringify([r.to, r.quote, r.text.length, r.text.slice(-300)]);
+    let el = bubbles.get(r.id);
+    if (!el || el.dataset.sig !== sig) {
+      const fresh = bubble(r);
+      fresh.dataset.sig = sig;
+      if (el) el.replaceWith(fresh);
+      bubbles.set(r.id, el = fresh);
+    }
+    el.querySelector("small").textContent = (r.edited ? "edit kiya · " : "") + new Date(r.at).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) + (r.mine ? (seen.has(r.id) ? " ✓✓" : " ✓") : "");
     if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null);
   });
   toBottom();
+  markSeen(rows, mineSeen);
 }
+// saamne wale ko batao ki uske message dekh liye
+async function markSeen(rows, mineSeen) {
+  mineSeen.forEach(v => v.ids.forEach(i => mySeen.add(i)));
+  const theirs = rows.filter(r => !r.mine).map(r => r.id);
+  if (seenBusy || document.hidden || !theirs.some(i => !mySeen.has(i))) return;
+  seenBusy = true;
+  theirs.forEach(i => mySeen.add(i));
+  try { await post(SEEN + JSON.stringify(theirs)); mineSeen.forEach(v => v.ref.delete()); }
+  catch (e) { theirs.forEach(i => mySeen.delete(i)); }
+  seenBusy = false;
+}
+
+// ---- Delete ka time badalna ----
+const saveTtl = v => post(SET + v).catch(x => $("err").textContent = x.message);
+$("ttl").onchange = () => {
+  const v = +$("ttl").value;
+  if (v < ttl) $("ask").hidden = false; else { $("ask").hidden = true; saveTtl(v); }
+};
+$("yes").onclick = () => { $("ask").hidden = true; saveTtl(+$("ttl").value); };
+$("no").onclick = () => { $("ask").hidden = true; $("ttl").value = String(ttl); };
 
 $("login").onsubmit = async e => {
   e.preventDefault();
@@ -341,9 +461,18 @@ $("send").onsubmit = async e => {
   e.preventDefault();
   const t = $("text").value.trim();
   if (!t) return;
-  $("text").value = "";
-  try { await msgs.add({...await lockText(t), uid, at: firebase.firestore.FieldValue.serverTimestamp()}); }
-  catch (x) { $("err").textContent = x.message; $("text").value = t; }
+  const was = context;
+  let body = t;
+  if (was && was.mode === "reply") body = REP + JSON.stringify({to: was.id, text: t});
+  if (was && was.mode === "edit") {
+    const r = current.get(was.id);
+    if (!r || r.text === t) { clearContext(); return; }
+    body = EDIT + JSON.stringify({to: was.id, text: t});
+  }
+  const old = was && was.mode === "edit" ? current.get(was.id).edits : [];
+  $("text").value = ""; context = null; $("ctx").hidden = true;
+  try { await post(body); old.forEach(x => x.delete()); }
+  catch (x) { $("err").textContent = x.message; $("text").value = t; if (was) { context = was; $("ctx").hidden = false; } }
 };
 // Photo chhoti karke bhejte hain, kyunki ek message 1 MB se bada nahi ho sakta
 async function shrink(file) {
@@ -415,6 +544,9 @@ const signal = o => post(CALL + JSON.stringify(o)).catch(x => $("err").textConte
 function showCall(status, incoming) {
   $("status").textContent = status;
   $("accept").hidden = !incoming;
+  const audio = !!(call && call.audio);
+  $("mute").hidden = incoming; $("camOff").hidden = $("flip").hidden = incoming || audio;
+  $("local").hidden = audio;
   $("call").hidden = false;
   if (incoming) closeSelfie();
 }
@@ -429,21 +561,23 @@ function endCall(tell) {
   if (c.stream) c.stream.getTracks().forEach(t => t.stop());
   if (c.pc) c.pc.close();
   $("remote").srcObject = $("local").srcObject = null;
+  $("local").style.transform = "";
+  $("mute").textContent = "🎙️ Mic band"; $("camOff").textContent = "📷 Camera band";
   $("call").hidden = true;
 }
 // Kuch app camera na dete hain na mana karte hain: hamesha wait mat karo
-function openCamera() {
+function openCamera(video, facing = "user") {
   return new Promise((done, fail) => {
     let late = false;
     const t = setTimeout(() => { late = true; fail(new Error("is app mein camera nahi khul raha, Chrome mein kholo")); }, 20000);
-    navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}, audio:true}).then(
+    navigator.mediaDevices.getUserMedia({video: video ? {facingMode: facing} : false, audio:true}).then(
       s => { clearTimeout(t); late ? s.getTracks().forEach(x => x.stop()) : done(s); },
       e => { clearTimeout(t); fail(e); });
   });
 }
 async function connect(c) {
-  $("status").textContent = "Camera khul raha hai...";
-  const stream = await openCamera();
+  $("status").textContent = c.audio ? "Mic khul raha hai..." : "Camera khul raha hai...";
+  const stream = await openCamera(!c.audio);
   if (call !== c) { stream.getTracks().forEach(t => t.stop()); return false; }
   c.stream = stream;
   const iceServers = [{urls:"stun:stun.l.google.com:19302"}];
@@ -461,7 +595,7 @@ async function connect(c) {
   c.pc.onconnectionstatechange = () => {
     if (call !== c) return;
     const st = c.pc.connectionState;
-    if (st === "connected") { clearTimeout(c.timer); $("status").textContent = "Call chal rahi hai"; playRemote(); watch(c); }
+    if (st === "connected") { clearTimeout(c.timer); $("status").textContent = c.audio ? "Voice call chal rahi hai" : "Call chal rahi hai"; playRemote(); watch(c); }
     if (st === "failed") { endCall(true); $("err").textContent = "Call connect nahi hui. Wi-Fi par try karo."; }
   };
   return true;
@@ -482,7 +616,7 @@ function watch(c) {
     if (call !== c) return clearInterval(c.meter);
     let audio = 0, video = 0;
     (await c.pc.getStats()).forEach(r => { if (r.type === "inbound-rtp") r.kind === "video" ? video += r.bytesReceived : audio += r.bytesReceived; });
-    if (call === c) $("info").textContent = "Aaya data: video " + Math.round(video / 1024) + " KB, awaaz " + Math.round(audio / 1024) + " KB";
+    if (call === c) $("info").textContent = "Aaya data: " + (c.audio ? "" : "video " + Math.round(video / 1024) + " KB, ") + "awaaz " + Math.round(audio / 1024) + " KB";
   }, 2000);
 }
 // network ke raaste jama hone ka thoda wait
@@ -499,26 +633,60 @@ function callFailed(c, x) {
   endCall(true);
   $("err").textContent = "Camera/mic ki permission do: " + x.message;
 }
-$("video").onclick = async () => {
-  if (call || rec) return;
-  const c = call = {id: Date.now().toString(36) + Math.random().toString(36).slice(2)};
+async function startCall(audio) {
+  if (call || rec || selfie) return;
+  const c = call = {audio, facing: "user", id: Date.now().toString(36) + Math.random().toString(36).slice(2)};
   showCall("Call lag rahi hai...");
   try {
     if (!await connect(c)) return;
     await c.pc.setLocalDescription(await c.pc.createOffer());
     await gathered(c.pc);
     if (call !== c) return;
-    await signal({t:"offer", id:c.id, sdp:c.pc.localDescription.sdp});
+    await signal({t:"offer", id:c.id, audio, sdp:c.pc.localDescription.sdp});
     $("status").textContent = "Call lag rahi hai... dost ki chat khuli honi chahiye";
     giveUp(c, "Dost ne call nahi uthayi.");
   } catch (x) { callFailed(c, x); }
+}
+$("video").onclick = () => startCall(false);
+$("voice").onclick = () => startCall(true);
+// ---- Call ke button ----
+function toggle(kind, button, on, off) {
+  if (!call || !call.stream) return;
+  const t = call.stream.getTracks().find(x => x.kind === kind);
+  if (!t) return;
+  t.enabled = !t.enabled;
+  $(button).textContent = t.enabled ? on : off;
+}
+$("mute").onclick = () => toggle("audio", "mute", "🎙️ Mic band", "🔇 Mic chalu karo");
+$("camOff").onclick = () => toggle("video", "camOff", "📷 Camera band", "📷 Camera chalu karo");
+$("flip").onclick = async () => {
+  const c = call;
+  if (!c || !c.pc || c.flipping) return;
+  c.flipping = true;
+  const sender = c.pc.getSenders().find(x => x.track && x.track.kind === "video"), old = sender && sender.track;
+  if (!old) { c.flipping = false; return; }
+  const want = c.facing === "user" ? "environment" : "user";
+  old.stop(); // kai phone ek saath do camera nahi kholte
+  const get = f => navigator.mediaDevices.getUserMedia({video:{facingMode: f}}).then(x => x.getVideoTracks()[0]);
+  let track = null, facing = want;
+  try { track = await get(want); }
+  catch (e) { facing = c.facing; try { track = await get(facing); } catch (x) {} }
+  c.flipping = false;
+  if (!track) return;
+  if (call !== c) return track.stop();
+  track.enabled = old.enabled;
+  await sender.replaceTrack(track);
+  c.stream.removeTrack(old); c.stream.addTrack(track);
+  c.facing = facing;
+  $("local").style.transform = facing === "user" ? "" : "none";
+  $("local").srcObject = c.stream; startVideo($("local"));
 };
 async function onSignal(o, at, ref) {
   if (o.t === "offer") {
     if (call || Date.now() - at > 60000) return;
-    call = {id:o.id, offer:o.sdp, ref};
+    call = {id:o.id, offer:o.sdp, ref, audio: !!o.audio, facing: "user"};
     giveUp(call, "Missed video call.");
-    showCall("📹 Dost ki video call aa rahi hai", true);
+    showCall(o.audio ? "📞 Dost ki voice call aa rahi hai" : "📹 Dost ki video call aa rahi hai", true);
   } else if (call && call.id === o.id) {
     if (o.t === "answer" && call.pc) {
       showCall("Jud raha hai...");
@@ -628,7 +796,7 @@ $("clear").onclick = async () => {
   if ($("clear").textContent !== "Pakka?") { $("clear").textContent = "Pakka?"; setTimeout(() => $("clear").textContent = "Sab delete", 3000); return; }
   (await msgs.get()).docs.forEach(d => d.ref.delete());
 };
-function lockApp() { opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
+function lockApp() { context = null; $("ctx").hidden = $("ask").hidden = true; $("text").value = ""; current = new Map(); mySeen = new Set(); ttl = DELETE_AFTER; opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
 $("lock").onclick = lockApp;
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (key && !picking && !call) lockApp(); }
