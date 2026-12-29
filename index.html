@@ -5,7 +5,6 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <meta name="theme-color" content="#12121d">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
 <style>
 :root{--bg:#0a0a12;--panel:#12121d;--card:#1a1a28;--line:#ffffff14;--fg:#f4f3fa;--mute:#9a98b0;--grad:linear-gradient(135deg,#8b5cf6,#5b5bf0);--red:#ef4459;--green:#1fbf75;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -129,7 +128,7 @@ small{display:block;opacity:.65;font-size:10.5px}
   </div>
   <div id="list"></div>
   <div id="ctx" hidden><span id="ctxText"></span><button type="button" id="ctxClose" class="ib" aria-label="Cancel"><i data-i="x"></i></button></div>
-  <form id="send"><span class="field"><button type="button" id="photo" aria-label="Photo bhejo"><i data-i="image"></i></button><input type="file" id="file" accept="image/*" hidden><input id="text" placeholder="Message likho" autocomplete="off" maxlength="2000"><button type="button" id="selfie" aria-label="Selfie lo"><i data-i="camera"></i></button></span><button type="button" id="mic" aria-label="Voice message"><i data-i="mic"></i></button><button aria-label="Bhejo"><i data-i="send"></i><span class="sr">Bhejo</span></button></form>
+  <form id="send"><span class="field"><button type="button" id="photo" aria-label="Photo bhejo"><i data-i="image"></i></button><input type="file" id="file" accept="image/*" hidden><input id="text" placeholder="Message likho" autocomplete="off" maxlength="2000"><button type="button" id="selfie" aria-label="Selfie lo"><i data-i="camera"></i></button></span><button type="button" id="mic" aria-label="Voice message"><i data-i="mic"></i></button><button id="go" aria-label="Bhejo"><i data-i="send"></i><span class="sr">Bhejo</span></button></form>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -539,8 +538,11 @@ let first = "";
 function hidePass(hide) { $("code").type = hide ? "password" : "text"; $("eye").innerHTML = icon(hide ? "eye" : "eyeOff"); }
 function resetForm() { first = ""; $("code").value = ""; hidePass(true); $("title").textContent = "Password banao"; }
 $("eye").onclick = () => hidePass($("code").type === "text");
+// Bhejo dabane par keyboard band na ho: button ko focus mat lene do
+for (const id of ["go", "ctxClose"]) $(id).addEventListener("mousedown", e => e.preventDefault());
 $("send").onsubmit = async e => {
   e.preventDefault();
+  $("text").focus();
   const t = $("text").value.trim();
   if (!t) return;
   const was = context;
