@@ -26,6 +26,9 @@ header button,#opts button,#ask button,#ctx button{padding:8px 11px}
 .more{background:none;padding:0 6px;font-size:18px;line-height:1;opacity:.7}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .acts button{background:#2c2c36;padding:6px 10px;font-size:13px}
+#once{flex:none;width:18px;height:18px;padding:0;accent-color:#8b5cf6}
+#viewer.secret #big{pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#viewer.secret #save{display:none}
 #bar{gap:14px;padding:6px 8px 10px}
 #status,#info{font-size:12px;line-height:1.3}
 #info{font-size:10px}
@@ -72,7 +75,7 @@ small{display:block;opacity:.6;font-size:11px}
 
 <div id="chat" hidden>
   <header><b>Private chat</b><span><button id="voice" aria-label="Voice call">📞</button> <button id="video" aria-label="Video call">📹</button> <button id="clear">Sab delete</button> <button id="lock">Lock</button></span></header>
-  <div id="opts"><label for="ttl">⏱ Message delete:</label><select id="ttl"><option value="3600000">1 ghante mein</option><option value="86400000" selected>24 ghante mein</option><option value="604800000">7 din mein</option></select></div>
+  <div id="opts"><label for="ttl">⏱ Message delete:</label><select id="ttl"><option value="3600000">1 ghante mein</option><option value="86400000" selected>24 ghante mein</option><option value="604800000">7 din mein</option></select> <label><input type="checkbox" id="once"> 👁 Photo sirf ek baar</label></div>
   <div id="ask" hidden><span>Purane message abhi delete ho jayenge. Pakka?</span><button id="yes">Haan</button><button id="no">Nahi</button></div>
   <div id="call" hidden>
     <video id="remote" autoplay playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
@@ -239,6 +242,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 let key, msgs, uid, stop;
 
 const b64 = a => { const u = new Uint8Array(a); let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+const ONCE = "\u0001ONCE:"; // ek baar dekhne wali photo
 const REP = "\u0001REP:";   // jawab (reply)
 const EDIT = "\u0001EDIT:"; // message badalna
 const SEEN = "\u0001SEEN:"; // padh liya
@@ -276,7 +280,7 @@ const toBottom = () => { if (atBottom) $("list").scrollTop = $("list").scrollHei
 const bubbles = new Map();
 let turn = 0;
 // message ka chhota roop (jawab aur edit ke liye)
-const short = t => t.startsWith(IMG) ? "📷 Photo" : t.startsWith(AUD) ? "🎤 Voice message" : t.length > 80 ? t.slice(0, 80) + "…" : t;
+const short = t => t.startsWith(ONCE) ? "👁 Ek baar wali photo" : t.startsWith(IMG) ? "📷 Photo" : t.startsWith(AUD) ? "🎤 Voice message" : t.length > 80 ? t.slice(0, 80) + "…" : t;
 let ttl = DELETE_AFTER, current = new Map(), context = null, mySeen = new Set(), seenBusy = false;
 function bubble(r) {
   const el = document.createElement("div");
@@ -287,7 +291,18 @@ function bubble(r) {
     q.textContent = r.quote === null ? "Delete ho chuka message" : r.quote;
     el.append(q);
   }
-  if (r.text.startsWith(IMG + "data:image/jpeg;base64,")) {
+  if (r.text.startsWith(ONCE + "data:image/jpeg;base64,")) {
+    const v = document.createElement("button");
+    v.type = "button";
+    v.textContent = r.mine ? "👁 Ek baar wali photo (abhi nahi kholi)" : "👁 Photo dekho (sirf ek baar)";
+    v.disabled = r.mine;
+    v.onclick = () => {
+      v.disabled = true;
+      openPhoto(r.text.slice(ONCE.length), true);
+      r.ref.delete(); r.edits.forEach(e => e.delete()); // kholte hi dono taraf se hat jati hai
+    };
+    el.append(v);
+  } else if (r.text.startsWith(IMG + "data:image/jpeg;base64,")) {
     const img = new Image();
     img.alt = "Photo";
     img.onload = toBottom;
@@ -315,7 +330,7 @@ function toggleActions(el, id) {
   const r = current.get(id), box = document.createElement("div");
   box.className = "acts";
   const add = (label, fn) => { const x = document.createElement("button"); x.type = "button"; x.textContent = label; x.onclick = () => fn(x); box.append(x); };
-  const plain = !r.text.startsWith(IMG) && !r.text.startsWith(AUD);
+  const plain = !r.text.startsWith(ONCE) && !r.text.startsWith(IMG) && !r.text.startsWith(AUD);
   add("↩ Jawab", () => { box.remove(); setContext("reply", id); });
   if (r.mine && plain) add("✏️ Edit", () => { box.remove(); setContext("edit", id); });
   if (r.mine) add("🗑 Delete", x => {
@@ -504,7 +519,7 @@ $("file").onchange = async () => {
   if (!f || !key) return;
   $("err").textContent = "Photo ja rahi hai...";
   try {
-    const sealed = await lockText(IMG + await shrink(f));
+    const sealed = await lockText(($("once").checked ? ONCE : IMG) + await shrink(f));
     await msgs.add({...sealed, uid, at: firebase.firestore.FieldValue.serverTimestamp()});
     $("err").textContent = "";
   } catch (x) { $("err").textContent = "Photo nahi gayi: " + x.message; }
@@ -729,8 +744,9 @@ function setZoom(z) {
   st.scrollLeft = cx * zoom / old - st.clientWidth / 2;
   st.scrollTop = cy * zoom / old - st.clientHeight / 2;
 }
-function openPhoto(src) {
+function openPhoto(src, secret) {
   const big = $("big");
+  $("viewer").classList.toggle("secret", !!secret);
   $("viewer").hidden = false;
   big.onload = () => {
     const st = $("stage");
@@ -738,8 +754,8 @@ function openPhoto(src) {
     zoom = 1; big.style.width = fit + "px";
   };
   big.src = src;
-  $("save").href = src;
-  $("save").download = "photo-" + Date.now() + ".jpg";
+  if (secret) $("save").removeAttribute("href");
+  else { $("save").href = src; $("save").download = "photo-" + Date.now() + ".jpg"; }
 }
 function closePhoto() {
   $("viewer").hidden = true;
@@ -747,6 +763,7 @@ function closePhoto() {
   $("save").removeAttribute("href");
 }
 $("close").onclick = closePhoto;
+$("viewer").addEventListener("contextmenu", e => { if ($("viewer").classList.contains("secret")) e.preventDefault(); });
 $("in").onclick = () => setZoom(zoom * 1.5);
 $("out").onclick = () => setZoom(zoom / 1.5);
 $("big").ondblclick = () => setZoom(zoom > 1 ? 1 : 2.5);
@@ -794,7 +811,7 @@ $("sendShot").onclick = async () => {
   closeSelfie();
   $("err").textContent = "Selfie ja rahi hai...";
   try {
-    const sealed = await lockText(IMG + await shrink(blob));
+    const sealed = await lockText(($("once").checked ? ONCE : IMG) + await shrink(blob));
     await msgs.add({...sealed, uid, at: firebase.firestore.FieldValue.serverTimestamp()});
     $("err").textContent = "";
   } catch (e) { $("err").textContent = "Selfie nahi gayi: " + e.message; }
@@ -803,7 +820,7 @@ $("clear").onclick = async () => {
   if ($("clear").textContent !== "Pakka?") { $("clear").textContent = "Pakka?"; setTimeout(() => $("clear").textContent = "Sab delete", 3000); return; }
   (await msgs.get()).docs.forEach(d => d.ref.delete());
 };
-function lockApp() { context = null; $("ctx").hidden = $("ask").hidden = true; $("text").value = ""; current = new Map(); mySeen = new Set(); ttl = DELETE_AFTER; opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
+function lockApp() { $("once").checked = false; context = null; $("ctx").hidden = $("ask").hidden = true; $("text").value = ""; current = new Map(); mySeen = new Set(); ttl = DELETE_AFTER; opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
 $("lock").onclick = lockApp;
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (key && !picking && !call) lockApp(); }
