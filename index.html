@@ -39,10 +39,12 @@ header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(-
 .name b{display:block;font-size:15px}
 .name small{display:block;color:var(--mute);font-size:11px}
 header .ib{width:36px;height:36px}
-#clear{width:auto;min-width:36px;padding:0 8px;border-radius:18px;font-size:12px}
 #opts,#ask,#ctx,.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 12px;font-size:12px;color:var(--mute)}
 #opts label{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:5px 11px}
 #ttl,#idle{background:var(--card);border:0;outline:0;font-weight:600;color:var(--fg)}
+#clear{background:var(--red);border-radius:20px;padding:6px 13px;font-size:12px}
+#gear.on{background:var(--grad);color:#fff}
+#send.once #photo,#send.once #selfie{color:#a78bfa;background:#8b5cf633;border-radius:50%;height:36px}
 #ask button,.bar button{padding:7px 14px;font-size:12px}
 #once{flex:none;width:15px;height:15px;margin:0;padding:0;accent-color:#8b5cf6}
 #ctx{background:var(--panel)}
@@ -124,8 +126,8 @@ header{gap:6px}
 <div id="err"></div>
 
 <div id="chat" hidden>
-  <header><span class="ava"><i data-i="lock"></i></span><span class="name"><b>Private chat</b><small id="subline">Encrypted</small></span><button class="ib" id="voice" aria-label="Voice call"><i data-i="phone"></i></button><button class="ib" id="video" aria-label="Video call"><i data-i="video"></i></button><button class="ib" id="clear" aria-label="Sab delete"><i data-i="trash"></i></button><button class="ib" id="panic" aria-label="Panic: calculator dikhao"><i data-i="alert"></i></button><button class="ib" id="lock" aria-label="Lock"><i data-i="exit"></i></button></header>
-  <div id="opts"><label><i data-i="clock"></i><select id="ttl" aria-label="Message kab delete ho"><option value="3600000">1 ghante mein</option><option value="86400000" selected>24 ghante mein</option><option value="604800000">7 din mein</option></select></label> <label><i data-i="lock"></i><select id="idle" aria-label="Kitni der baad lock ho"><option value="60000">1 min me lock</option><option value="120000" selected>2 min me lock</option><option value="300000">5 min me lock</option><option value="0">Auto lock band</option></select></label> <label><input type="checkbox" id="once"> <i data-i="eye"></i> Photo ek baar</label></div>
+  <header><span class="ava"><i data-i="lock"></i></span><span class="name"><b>Private chat</b><small id="subline">Encrypted</small></span><button class="ib" id="voice" aria-label="Voice call"><i data-i="phone"></i></button><button class="ib" id="video" aria-label="Video call"><i data-i="video"></i></button><button class="ib" id="gear" aria-label="Settings" aria-expanded="false"><i data-i="gear"></i></button><button class="ib" id="panic" aria-label="Panic: calculator dikhao"><i data-i="alert"></i></button><button class="ib" id="lock" aria-label="Lock"><i data-i="exit"></i></button></header>
+  <div id="opts" hidden><label><i data-i="clock"></i><select id="ttl" aria-label="Message kab delete ho"><option value="3600000">1 ghante mein</option><option value="86400000" selected>24 ghante mein</option><option value="604800000">7 din mein</option></select></label> <label><i data-i="lock"></i><select id="idle" aria-label="Kitni der baad lock ho"><option value="60000">1 min me lock</option><option value="120000" selected>2 min me lock</option><option value="300000">5 min me lock</option><option value="0">Auto lock band</option></select></label> <label><input type="checkbox" id="once"> <i data-i="eye"></i> Photo ek baar</label> <button type="button" id="clear">Sab delete</button></div>
   <div id="ask" hidden><span>Purane message abhi delete ho jayenge. Pakka?</span><button id="yes">Haan</button><button id="no">Nahi</button></div>
   <div id="askLoc" class="bar" hidden><span>Apni location dost ko bhejein?</span><button id="locYes">Haan</button><button id="locNo">Nahi</button></div>
   <div id="call" hidden>
@@ -312,6 +314,7 @@ const PATHS = {
   x:'<path d="M6 6l12 12M18 6L6 18"/>', plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>',
   pin:'<path d="M12 21s-7-6-7-11.5a7 7 0 0 1 14 0C19 15 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   alert:'<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8 7h8M8.500 12h.010M12 12h.010M15.500 12h.010M8.500 16h.010M12 16h.010M15.500 16h.010"/>',
+  gear:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.200"/><circle cx="8" cy="17" r="2.200"/>',
   down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'
 };
 const icon = n => '<svg viewBox="0 0 24 24" aria-hidden="true">' + PATHS[n] + '</svg>';
@@ -636,6 +639,13 @@ new MutationObserver(() => {
   if ($("err").textContent) errTimer = setTimeout(() => $("err").textContent = "", 6000);
 }).observe($("err"), {childList: true, characterData: true, subtree: true});
 $("err").onclick = () => $("err").textContent = "";
+
+// ---- Settings: button dabane par hi option dikhte hain ----
+function settings(open) { $("opts").hidden = !open; $("gear").classList.toggle("on", open); $("gear").setAttribute("aria-expanded", open); }
+$("gear").onclick = () => settings($("opts").hidden);
+$("list").addEventListener("click", () => settings(false));
+// "Photo ek baar" chalu ho to photo aur camera button rangeen dikhte hain
+$("once").onchange = () => $("send").classList.toggle("once", $("once").checked);
 
 // ---- Delete ka time badalna ----
 const saveTtl = v => post(SET + v).catch(x => $("err").textContent = x.message);
@@ -1055,12 +1065,12 @@ $("sendShot").onclick = async () => {
   } catch (e) { $("err").textContent = "Selfie nahi gayi: " + e.message; }
 };
 $("clear").onclick = async () => {
-  const reset = () => $("clear").innerHTML = icon("trash");
+  const reset = () => $("clear").textContent = "Sab delete";
   if ($("clear").textContent !== "Pakka?") { $("clear").textContent = "Pakka?"; setTimeout(reset, 3000); return; }
   reset();
   (await msgs.get()).docs.forEach(d => d.ref.delete());
 };
-function lockApp() { stopTyping(); typingSeen = ""; setSub(false); $("askLoc").hidden = true; $("once").checked = false; context = null; $("ctx").hidden = $("ask").hidden = true; $("text").value = ""; current = new Map(); mySeen = new Set(); ttl = DELETE_AFTER; opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
+function lockApp() { stopTyping(); typingSeen = ""; setSub(false); $("askLoc").hidden = true; $("once").checked = false; $("send").classList.remove("once"); settings(false); context = null; $("ctx").hidden = $("ask").hidden = true; $("text").value = ""; current = new Map(); mySeen = new Set(); ttl = DELETE_AFTER; opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
 $("lock").onclick = lockApp;
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (key && !picking && !call) lockApp(); }
