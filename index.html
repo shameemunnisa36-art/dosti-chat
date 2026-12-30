@@ -47,6 +47,9 @@ header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(-
 header .ib{width:36px;height:36px}
 #opts,#ask,#ctx,.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 12px;font-size:12px;color:var(--mute)}
 #opts label{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:5px 11px}
+#vask{justify-content:center;background:var(--panel)}
+#vask audio{width:100%}
+#vno{background:var(--red)}
 #ttl,#idle{background:var(--card);border:0;outline:0;font-weight:600;color:var(--fg)}
 #clear{background:var(--red);border-radius:20px;padding:6px 13px;font-size:12px}
 #gear.on{background:var(--grad);color:#fff}
@@ -121,6 +124,15 @@ header{gap:6px}
 #snapBar #take,#snapBar #sendShot{background:var(--grad)}
 </style>
 
+<form id="change" class="gate" hidden>
+  <h2>Account password badlo</h2>
+  <input id="pold" type="password" placeholder="Purana account password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64">
+  <input id="pnew" type="password" placeholder="Naya password (kam se kam 6)" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64">
+  <input id="pnew2" type="password" placeholder="Naya password dobara" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64">
+  <button type="button" class="link" id="psee">Password dikhao</button>
+  <button id="pgo">Badlo</button>
+  <button type="button" class="link" id="pback">Wapas</button>
+</form>
 <div id="calc" hidden><div id="disp">0</div><div id="keys"></div></div>
 <form id="acct" class="gate" hidden>
   <div class="logo"><i data-i="lock"></i></div>
@@ -138,6 +150,7 @@ header{gap:6px}
   <p class="sub" id="who">Sirf sahi password se chat khulegi</p>
   <div id="passRow"><input id="code" type="password" placeholder="Password (kam se kam 6)" minlength="6" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" required><button type="button" class="ib" id="eye" aria-label="Password dikhao"><i data-i="eye"></i></button></div>
   <button id="open">Chat kholo</button>
+  <button type="button" class="link" id="chShow">Account password badlo</button>
   <button type="button" class="link" id="out2">Account se logout</button>
 </form>
 <div id="err"></div>
@@ -162,6 +175,7 @@ header{gap:6px}
     <div id="snapBar"><button id="take"><i data-i="camera"></i> Khincho</button><button id="retake" hidden>Dobara</button><button id="sendShot" hidden>Bhejo</button><button id="closeShot"><i data-i="x"></i> Band</button></div>
   </div>
   <div id="list"></div>
+  <div id="vask" class="bar" hidden><audio id="vplay" controls></audio><button type="button" id="vyes">Bhejo</button><button type="button" id="vno">Delete</button></div>
   <div id="ctx" hidden><span id="ctxText"></span><button type="button" id="ctxClose" class="ib" aria-label="Cancel"><i data-i="x"></i></button></div>
   <form id="send"><span class="field"><button type="button" id="photo" aria-label="Photo bhejo"><i data-i="image"></i></button><input type="file" id="file" accept="image/*" hidden><input id="text" placeholder="Message likho" autocomplete="off" maxlength="2000"><button type="button" id="loc" aria-label="Location bhejo"><i data-i="pin"></i></button><button type="button" id="selfie" aria-label="Selfie lo"><i data-i="camera"></i></button></span><button type="button" id="mic" aria-label="Voice message"><i data-i="mic"></i></button><button id="go" aria-label="Bhejo"><i data-i="send"></i><span class="sr">Bhejo</span></button></form>
 </div>
@@ -725,6 +739,38 @@ $("out2").onclick = async () => {
   await firebase.auth().signOut();
   mode(false); gate(null);
 };
+// ---- Account password badalna ----
+function changeForm(open) {
+  for (const id of ["pold", "pnew", "pnew2"]) { $(id).value = ""; $(id).type = "password"; }
+  $("psee").textContent = "Password dikhao";
+  $("change").hidden = !open; $("login").hidden = open;
+}
+$("chShow").onclick = () => { resetForm(); $("err").textContent = ""; changeForm(true); };
+$("pback").onclick = () => { $("err").textContent = ""; changeForm(false); };
+$("psee").onclick = () => {
+  const show = $("pnew").type === "password";
+  for (const id of ["pold", "pnew", "pnew2"]) $(id).type = show ? "text" : "password";
+  $("psee").textContent = show ? "Password chhupao" : "Password dikhao";
+};
+$("change").onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  const old = $("pold").value, next = $("pnew").value, say = t => $("err").textContent = t;
+  if (!old) return say("Purana password likho.");
+  if (next.length < 6) return say("Naya password kam se kam 6 ka rakho.");
+  if (next !== $("pnew2").value) return say("Dono naye password match nahi hue.");
+  if (next === old) return say("Naya password purane se alag rakho.");
+  busy = true; say("Badal rahe hain...");
+  try {
+    const user = firebase.auth().currentUser;
+    // pehle purana password jaanchte hain, taaki koi aur phone uthakar na badal de
+    await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, old));
+    await user.updatePassword(next);
+    changeForm(false); say("Account password badal gaya.");
+  } catch (x) { say(/credential|wrong-password/.test(x.code || "") ? "Purana password galat hai." : WHY[x.code] || x.message); }
+  busy = false;
+};
+
 try {
   if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
   $("err").textContent = "Khul raha hai...";
@@ -830,10 +876,27 @@ $("file").onchange = async () => {
   } catch (x) { $("err").textContent = "Photo nahi gayi: " + x.message; }
 };
 // Voice message: zyada se zyada 60 second
+let voice = "";
+function dropVoice() { voice = ""; $("vplay").pause(); $("vplay").removeAttribute("src"); $("vask").hidden = true; }
+$("vno").onclick = dropVoice;
+$("vyes").onclick = async () => {
+  const url = voice;
+  if (!url || !key) return;
+  dropVoice();
+  $("err").textContent = "Voice ja rahi hai...";
+  try {
+    await msgs.add({...await lockText(AUD + url), uid, at: firebase.firestore.FieldValue.serverTimestamp()});
+    $("err").textContent = "";
+  } catch (x) {
+    $("err").textContent = "Voice nahi gayi: " + x.message;
+    if (key) { voice = url; $("vplay").src = url; $("vask").hidden = false; }
+  }
+};
 let rec = null, asking = false;
 $("mic").onclick = async () => {
   if (rec) { rec.stop(); return; }
   if (asking) return;
+  if (voice) return void ($("err").textContent = "Pehle wali voice ko Bhejo ya Delete karo.");
   asking = true;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio: true});
@@ -846,14 +909,14 @@ $("mic").onclick = async () => {
       stream.getTracks().forEach(t => t.stop());
       rec = null; $("mic").innerHTML = icon("mic"); $("mic").className = "";
       if (r.cancelled || !key) return;
-      $("err").textContent = "Voice ja rahi hai...";
       try {
         const type = r.mimeType.split(";")[0] || "audio/webm";
         const url = "data:" + type + ";base64," + b64(await new Blob(parts).arrayBuffer());
         if (url.length > 600000) throw new Error("Voice bahut lambi hai.");
-        await msgs.add({...await lockText(AUD + url), uid, at: firebase.firestore.FieldValue.serverTimestamp()});
-        $("err").textContent = "";
-      } catch (x) { $("err").textContent = "Voice nahi gayi: " + x.message; }
+        if (!key) return;
+        // turant nahi bhejte: pehle suno, phir Bhejo ya Delete
+        voice = url; $("vplay").src = url; $("vask").hidden = false; $("err").textContent = "";
+      } catch (x) { $("err").textContent = "Voice record nahi hui: " + x.message; }
     };
     rec = r; r.start();
     $("mic").innerHTML = icon("stop"); $("mic").className = "on";
@@ -1156,7 +1219,7 @@ $("clear").onclick = async () => {
   reset();
   (await msgs.get()).docs.forEach(d => d.ref.delete());
 };
-function lockApp() { stopTyping(); typingSeen = ""; setSub(false); $("askLoc").hidden = true; $("once").checked = false; $("send").classList.remove("once"); settings(false); context = null; $("ctx").hidden = $("ask").hidden = true; $("text").value = ""; current = new Map(); mySeen = new Set(); ttl = DELETE_AFTER; opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
+function lockApp() { dropVoice(); $("change").hidden = true; stopTyping(); typingSeen = ""; setSub(false); $("askLoc").hidden = true; $("once").checked = false; $("send").classList.remove("once"); settings(false); context = null; $("ctx").hidden = $("ask").hidden = true; $("text").value = ""; current = new Map(); mySeen = new Set(); ttl = DELETE_AFTER; opened.clear(); resetForm(); closeSelfie(); closePhoto(); endCall(true); if (rec) { rec.cancelled = true; rec.stop(); } if (stop) stop(); bubbles.clear(); $("err").textContent = ""; key = msgs = null; $("list").replaceChildren(); $("chat").hidden = true; $("login").hidden = false; }
 $("lock").onclick = lockApp;
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { if (key && !picking && !call) lockApp(); }
