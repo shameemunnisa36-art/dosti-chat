@@ -135,14 +135,14 @@ header{gap:6px}
 <div id="calc" hidden><div id="disp">0</div><div id="keys"></div></div>
 <div id="boot" class="gate">
   <p id="bootMsg">Khul raha hai...</p>
-  <button type="button" onclick="location.reload()">Dobara try karo</button>
+  <button type="button" id="retry" hidden onclick="location.reload()">Dobara try karo</button>
 </div>
 <script>
 // Kuch bhi atke to khali screen nahi, wajah likhi aaye
-window.onerror = function (m, src, line) { var b = document.getElementById("bootMsg"); if (b) b.textContent = "Gadbad: " + m + " (line " + line + ")"; };
+window.onerror = function (m, src, line) { var b = document.getElementById("bootMsg"); if (b) { b.textContent = "Gadbad: " + m + " (line " + line + ")"; document.getElementById("retry").hidden = false; } };
 setTimeout(function () {
   var b = document.getElementById("bootMsg");
-  if (b && b.textContent === "Khul raha hai...") b.textContent = "Khul nahi raha. Internet check karo, aur dekho ki code poora paste hua hai.";
+  if (b && b.textContent === "Khul raha hai...") { b.textContent = "Khul nahi raha. Internet check karo, aur dekho ki code poora paste hua hai."; document.getElementById("retry").hidden = false; }
 }, 12000);
 </script>
 <form id="acct" class="gate" hidden>
@@ -789,7 +789,7 @@ try {
   const start = user => { if (started) return; started = true; if (off) off(); gate(user); };
   off = firebase.auth().onAuthStateChanged(start);
   setTimeout(() => start(firebase.auth().currentUser), 7000); // kuch app mein jawab hi nahi aata
-} catch (x) { $("bootMsg").textContent = "Internet se Firebase load nahi hua. Net check karke dobara try karo."; }
+} catch (x) { $("bootMsg").textContent = "Internet se Firebase load nahi hua. Net check karke dobara try karo."; $("retry").hidden = false; }
 
 // ---- Delete ka time badalna ----
 const saveTtl = v => post(SET + v).catch(x => $("err").textContent = x.message);
