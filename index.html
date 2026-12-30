@@ -126,14 +126,25 @@ header{gap:6px}
 
 <form id="change" class="gate" hidden>
   <h2>Account password badlo</h2>
-  <input id="pold" type="password" placeholder="Purana account password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64">
-  <input id="pnew" type="password" placeholder="Naya password (kam se kam 6)" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64">
-  <input id="pnew2" type="password" placeholder="Naya password dobara" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64">
-  <button type="button" class="link" id="psee">Password dikhao</button>
+  <div class="row"><input id="pold" type="password" placeholder="Purana account password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64"><button type="button" class="ib peye" data-for="pold" aria-label="Password dikhao"><i data-i="eye"></i></button></div>
+  <div class="row"><input id="pnew" type="password" placeholder="Naya password (kam se kam 6)" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64"><button type="button" class="ib peye" data-for="pnew" aria-label="Password dikhao"><i data-i="eye"></i></button></div>
+  <div class="row"><input id="pnew2" type="password" placeholder="Naya password dobara" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64"><button type="button" class="ib peye" data-for="pnew2" aria-label="Password dikhao"><i data-i="eye"></i></button></div>
   <button id="pgo">Badlo</button>
   <button type="button" class="link" id="pback">Wapas</button>
 </form>
 <div id="calc" hidden><div id="disp">0</div><div id="keys"></div></div>
+<div id="boot" class="gate">
+  <p id="bootMsg">Khul raha hai...</p>
+  <button type="button" onclick="location.reload()">Dobara try karo</button>
+</div>
+<script>
+// Kuch bhi atke to khali screen nahi, wajah likhi aaye
+window.onerror = function (m, src, line) { var b = document.getElementById("bootMsg"); if (b) b.textContent = "Gadbad: " + m + " (line " + line + ")"; };
+setTimeout(function () {
+  var b = document.getElementById("bootMsg");
+  if (b && b.textContent === "Khul raha hai...") b.textContent = "Khul nahi raha. Internet check karo, aur dekho ki code poora paste hua hai.";
+}, 12000);
+</script>
 <form id="acct" class="gate" hidden>
   <div class="logo"><i data-i="lock"></i></div>
   <h2 id="acctTitle">Account banao</h2>
@@ -685,6 +696,7 @@ const accountId = u => u.email.split("@")[0];
 function gate(user) {
   const inside = !!user && !user.isAnonymous;
   if (key) return;
+  $("boot").hidden = true;
   $("acct").hidden = inside; $("login").hidden = !inside;
   if (inside) $("who").textContent = "Account: " + accountId(user) + ". Ab chat ka password dalo";
   else $("acctSub").textContent = user ? "Aapki abhi wali chat is account se jud jayegi" : "Ek ID aur account ka password banao";
@@ -742,16 +754,16 @@ $("out2").onclick = async () => {
 // ---- Account password badalna ----
 function changeForm(open) {
   for (const id of ["pold", "pnew", "pnew2"]) { $(id).value = ""; $(id).type = "password"; }
-  $("psee").textContent = "Password dikhao";
+  document.querySelectorAll(".peye").forEach(b => b.innerHTML = icon("eye"));
   $("change").hidden = !open; $("login").hidden = open;
 }
 $("chShow").onclick = () => { resetForm(); $("err").textContent = ""; changeForm(true); };
 $("pback").onclick = () => { $("err").textContent = ""; changeForm(false); };
-$("psee").onclick = () => {
-  const show = $("pnew").type === "password";
-  for (const id of ["pold", "pnew", "pnew2"]) $(id).type = show ? "text" : "password";
-  $("psee").textContent = show ? "Password chhupao" : "Password dikhao";
-};
+document.querySelectorAll(".peye").forEach(b => b.onclick = () => {
+  const box = $(b.dataset.for), show = box.type === "password";
+  box.type = show ? "text" : "password";
+  b.innerHTML = icon(show ? "eyeOff" : "eye");
+});
 $("change").onsubmit = async e => {
   e.preventDefault();
   if (busy) return;
@@ -773,10 +785,11 @@ $("change").onsubmit = async e => {
 
 try {
   if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-  $("err").textContent = "Khul raha hai...";
   let off = null, started = false;
-  off = firebase.auth().onAuthStateChanged(user => { if (started) return; started = true; if (off) off(); $("err").textContent = ""; gate(user); });
-} catch (x) { $("err").textContent = "Internet check karo aur app dobara kholo."; }
+  const start = user => { if (started) return; started = true; if (off) off(); gate(user); };
+  off = firebase.auth().onAuthStateChanged(start);
+  setTimeout(() => start(firebase.auth().currentUser), 7000); // kuch app mein jawab hi nahi aata
+} catch (x) { $("bootMsg").textContent = "Internet se Firebase load nahi hua. Net check karke dobara try karo."; }
 
 // ---- Delete ka time badalna ----
 const saveTtl = v => post(SET + v).catch(x => $("err").textContent = x.message);
