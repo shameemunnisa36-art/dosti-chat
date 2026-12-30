@@ -29,8 +29,8 @@ svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:
 #passRow{display:flex;gap:8px}
 #passRow .ib{width:50px;height:50px;border-radius:14px}
 #open{padding:15px;box-shadow:0 10px 30px #6d4df055}
-#err{color:#fdba74;margin:0 12px;font-size:13px;text-align:center}
-#err:not(:empty){background:#fb923c1a;border:1px solid #fb923c33;border-radius:12px;padding:7px 12px;margin-top:6px}
+#err{position:fixed;left:12px;right:12px;top:112px;max-width:520px;margin:0 auto;z-index:7;background:#2a1a10f2;color:#fdba74;border:1px solid #fb923c55;border-radius:14px;padding:10px 14px;font-size:13px;text-align:center;box-shadow:0 10px 30px #000a}
+#err:empty{display:none}
 /* chat */
 #chat{flex:1;display:flex;flex-direction:column;min-height:0}
 header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel);border-bottom:1px solid var(--line)}
@@ -626,6 +626,14 @@ $("panic").onclick = () => { lockApp(); press("C"); $("calc").hidden = false; };
 $("disp").addEventListener("pointerdown", () => { clearTimeout(hold); hold = setTimeout(() => $("calc").hidden = true, 2000); });
 for (const ev of ["pointerup", "pointerleave", "pointercancel"]) $("disp").addEventListener(ev, () => clearTimeout(hold));
 $("disp").addEventListener("contextmenu", e => e.preventDefault());
+
+// ---- Warning 6 second mein apne aap hat jati hai, chhune se turant ----
+let errTimer = 0;
+new MutationObserver(() => {
+  clearTimeout(errTimer);
+  if ($("err").textContent) errTimer = setTimeout(() => $("err").textContent = "", 6000);
+}).observe($("err"), {childList: true, characterData: true, subtree: true});
+$("err").onclick = () => $("err").textContent = "";
 
 // ---- Delete ka time badalna ----
 const saveTtl = v => post(SET + v).catch(x => $("err").textContent = x.message);
