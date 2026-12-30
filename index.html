@@ -42,7 +42,7 @@ header .ib{width:36px;height:36px}
 #clear{width:auto;min-width:36px;padding:0 8px;border-radius:18px;font-size:12px}
 #opts,#ask,#ctx,.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 12px;font-size:12px;color:var(--mute)}
 #opts label{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:5px 11px}
-#ttl{background:var(--card);border:0;outline:0;font-weight:600;color:var(--fg)}
+#ttl,#idle{background:var(--card);border:0;outline:0;font-weight:600;color:var(--fg)}
 #ask button,.bar button{padding:7px 14px;font-size:12px}
 #once{flex:none;width:15px;height:15px;margin:0;padding:0;accent-color:#8b5cf6}
 #ctx{background:var(--panel)}
@@ -84,8 +84,9 @@ header{gap:6px}
 #keys button.wide{grid-column:span 2}
 /* call */
 #call{position:fixed;inset:0;background:#05050a;z-index:5;display:flex;flex-direction:column}
-#remote{flex:1;min-height:0;width:100%;object-fit:contain;background:#05050a}
-#local{position:absolute;right:12px;top:12px;width:28%;max-width:150px;border-radius:16px;transform:scaleX(-1);background:var(--card);border:1px solid #ffffff33;box-shadow:0 8px 24px #000a}
+#remote,#local{flex:1;min-height:0;width:100%;object-fit:contain;background:#05050a}
+#local{transform:scaleX(-1)}
+#remote.pip,#local.pip{position:absolute;right:12px;top:12px;flex:none;width:28%;max-width:150px;aspect-ratio:3/4;object-fit:cover;border-radius:16px;background:var(--card);border:1px solid #ffffff33;box-shadow:0 8px 24px #000a;z-index:2;touch-action:none;cursor:grab}
 #bar{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:16px;padding:8px 8px 14px;background:var(--panel);border-radius:22px 22px 0 0}
 #status,#info{width:100%;text-align:center;line-height:1.2}
 #status{font-size:13px;font-weight:600}
@@ -124,12 +125,12 @@ header{gap:6px}
 
 <div id="chat" hidden>
   <header><span class="ava"><i data-i="lock"></i></span><span class="name"><b>Private chat</b><small id="subline">Encrypted</small></span><button class="ib" id="voice" aria-label="Voice call"><i data-i="phone"></i></button><button class="ib" id="video" aria-label="Video call"><i data-i="video"></i></button><button class="ib" id="clear" aria-label="Sab delete"><i data-i="trash"></i></button><button class="ib" id="panic" aria-label="Panic: calculator dikhao"><i data-i="alert"></i></button><button class="ib" id="lock" aria-label="Lock"><i data-i="exit"></i></button></header>
-  <div id="opts"><label><i data-i="clock"></i><select id="ttl" aria-label="Message kab delete ho"><option value="3600000">1 ghante mein</option><option value="86400000" selected>24 ghante mein</option><option value="604800000">7 din mein</option></select></label> <label><input type="checkbox" id="once"> <i data-i="eye"></i> Photo ek baar</label></div>
+  <div id="opts"><label><i data-i="clock"></i><select id="ttl" aria-label="Message kab delete ho"><option value="3600000">1 ghante mein</option><option value="86400000" selected>24 ghante mein</option><option value="604800000">7 din mein</option></select></label> <label><i data-i="lock"></i><select id="idle" aria-label="Kitni der baad lock ho"><option value="60000">1 min me lock</option><option value="120000" selected>2 min me lock</option><option value="300000">5 min me lock</option><option value="0">Auto lock band</option></select></label> <label><input type="checkbox" id="once"> <i data-i="eye"></i> Photo ek baar</label></div>
   <div id="ask" hidden><span>Purane message abhi delete ho jayenge. Pakka?</span><button id="yes">Haan</button><button id="no">Nahi</button></div>
   <div id="askLoc" class="bar" hidden><span>Apni location dost ko bhejein?</span><button id="locYes">Haan</button><button id="locNo">Nahi</button></div>
   <div id="call" hidden>
     <video id="remote" autoplay playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
-    <video id="local" autoplay playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
+    <video id="local" class="pip" autoplay playsinline muted poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>
     <div id="bar"><span id="status"></span><span id="info"></span><button id="play" hidden>Video aur awaaz chalao</button><button id="accept" aria-label="Uthao" hidden><i data-i="phone"></i><span class="sr">Uthao</span></button><button id="mute" aria-label="Mic band ya chalu"><i data-i="mic"></i></button><button id="camOff" aria-label="Camera band ya chalu"><i data-i="video"></i></button><button id="flip" aria-label="Camera badlo"><i data-i="flip"></i></button><button id="hang" aria-label="Call kaato"><i data-i="phone"></i></button></div>
   </div>
   <div id="viewer" hidden>
@@ -588,13 +589,14 @@ $("locYes").onclick = () => {
   }, fail, {enableHighAccuracy: true, timeout: 20000});
 };
 // ---- 2 minute kuch na karo to lock ----
-const IDLE = 2 * 60 * 1000;
+try { const v = localStorage.getItem("idle"); if (["60000","120000","300000","0"].includes(v)) $("idle").value = v; } catch (e) {}
+$("idle").onchange = () => { lastTouch = Date.now(); try { localStorage.setItem("idle", $("idle").value); } catch (e) {} };
 let lastTouch = Date.now();
 for (const ev of ["pointerdown", "keydown", "input", "touchstart", "touchmove", "wheel"]) document.addEventListener(ev, () => lastTouch = Date.now(), {passive:true, capture:true});
 setInterval(() => {
   if (!key) return;
   if (call || rec) lastTouch = Date.now();
-  else if (Date.now() - lastTouch > IDLE) lockApp();
+  else if (+$("idle").value && Date.now() - lastTouch > +$("idle").value) lockApp();
 }, 5000);
 // ---- Panic: turant lock aur calculator. Wapas aane ke liye upar ke number ko 2 second dabaye rakho ----
 let acc = null, op = "", fresh = true, hold = 0;
@@ -790,6 +792,7 @@ function endCall(tell) {
   if (c.pc) c.pc.close();
   $("remote").srcObject = $("local").srcObject = null;
   $("local").style.transform = "";
+  drag = null; bigVideo("remote");
   $("mute").innerHTML = icon("mic"); $("camOff").innerHTML = icon("video"); $("mute").className = $("camOff").className = "";
   $("call").hidden = true;
 }
@@ -877,6 +880,34 @@ async function startCall(audio) {
 }
 $("video").onclick = () => startCall(false);
 $("voice").onclick = () => startCall(true);
+// ---- Chhota video: khiskao, aur tap karo to bada ----
+function bigVideo(id) {
+  for (const v of [$("remote"), $("local")]) { v.classList.toggle("pip", v.id !== id); v.style.left = v.style.top = v.style.right = ""; }
+}
+let drag = null, moved = false;
+for (const v of [$("remote"), $("local")]) {
+  v.addEventListener("pointerdown", e => {
+    moved = false;
+    if (!v.classList.contains("pip")) return;
+    drag = {v, x: e.clientX, y: e.clientY, left: v.offsetLeft, top: v.offsetTop};
+    try { v.setPointerCapture(e.pointerId); } catch (x) {}
+  });
+  v.addEventListener("pointermove", e => {
+    if (!drag || drag.v !== v) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!moved && Math.hypot(dx, dy) < 8) return; // halka hilna tap hi hai
+    moved = true;
+    const maxX = $("call").clientWidth - v.offsetWidth, maxY = $("call").clientHeight - $("bar").offsetHeight - v.offsetHeight;
+    v.style.right = "auto";
+    v.style.left = Math.max(0, Math.min(maxX, drag.left + dx)) + "px";
+    v.style.top = Math.max(0, Math.min(maxY, drag.top + dy)) + "px";
+  });
+  for (const ev of ["pointerup", "pointercancel"]) v.addEventListener(ev, () => drag = null);
+  v.addEventListener("click", () => {
+    if (!moved && v.classList.contains("pip")) bigVideo(v.id);
+    startVideo($("local")); playRemote();
+  });
+}
 // ---- Call ke button ----
 function toggle(kind, button, on, off) {
   if (!call || !call.stream) return;
