@@ -21,7 +21,13 @@ svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ib{width:40px;height:40px;padding:0;border-radius:50%;flex:none;background:var(--card);border:1px solid var(--line);color:#c9c4ff}
 /* login */
-#login{display:flex;flex-direction:column;gap:12px;margin:auto 0;padding:24px;text-align:center}
+.gate{display:flex;flex-direction:column;gap:12px;margin:auto 0;padding:24px;text-align:center;min-height:0;overflow-y:auto}
+.gate input{flex:none}
+.gate .row{display:flex;gap:8px}
+.gate .row input{flex:1}
+.gate .row .ib{width:50px;height:50px;border-radius:14px}
+#ago{padding:15px}
+.link{background:none;color:#b9b0ff;font-size:13px;padding:8px}
 .logo{width:88px;height:88px;margin:0 auto 6px;border-radius:28px;background:var(--grad);display:flex;align-items:center;justify-content:center;box-shadow:0 16px 48px #6d4df066}
 .logo svg{width:42px;height:42px;stroke-width:1.7}
 #title{margin:0;font-size:24px;letter-spacing:-.02em}
@@ -116,12 +122,23 @@ header{gap:6px}
 </style>
 
 <div id="calc" hidden><div id="disp">0</div><div id="keys"></div></div>
-<form id="login">
+<form id="acct" class="gate" hidden>
+  <div class="logo"><i data-i="lock"></i></div>
+  <h2 id="acctTitle">Account banao</h2>
+  <p class="sub" id="acctSub">Ek ID aur account ka password banao</p>
+  <input id="aid" placeholder="ID (jaise: rahul_07)" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false">
+  <div class="row"><input id="apass" type="password" placeholder="Account password (kam se kam 6)" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="ib" id="aeye" aria-label="Account password dikhao"><i data-i="eye"></i></button></div>
+  <input id="apass2" type="password" placeholder="Account password dobara" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false">
+  <button id="ago">Account banao</button>
+  <button type="button" class="link" id="aswitch">Pehle se account hai? Login karo</button>
+</form>
+<form id="login" class="gate" hidden>
   <div class="logo"><i data-i="lock"></i></div>
   <h2 id="title">Password banao</h2>
-  <p class="sub">Sirf sahi password se chat khulegi</p>
+  <p class="sub" id="who">Sirf sahi password se chat khulegi</p>
   <div id="passRow"><input id="code" type="password" placeholder="Password (kam se kam 6)" minlength="6" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" required><button type="button" class="ib" id="eye" aria-label="Password dikhao"><i data-i="eye"></i></button></div>
   <button id="open">Chat kholo</button>
+  <button type="button" class="link" id="out2">Account se logout</button>
 </form>
 <div id="err"></div>
 
@@ -647,6 +664,74 @@ $("list").addEventListener("click", () => settings(false));
 // "Photo ek baar" chalu ho to photo aur camera button rangeen dikhte hain
 $("once").onchange = () => $("send").classList.toggle("once", $("once").checked);
 
+// ---- Account: ek baar banao ya login karo, phir sirf chat ka password ----
+const MAIL = "@dodost.example.com"; // ID ko Firebase ke liye email jaisa banate hain
+let creating = true, busy = false;
+const accountId = u => u.email.split("@")[0];
+function gate(user) {
+  const inside = !!user && !user.isAnonymous;
+  if (key) return;
+  $("acct").hidden = inside; $("login").hidden = !inside;
+  if (inside) $("who").textContent = "Account: " + accountId(user) + ". Ab chat ka password dalo";
+  else $("acctSub").textContent = user ? "Aapki abhi wali chat is account se jud jayegi" : "Ek ID aur account ka password banao";
+}
+function mode(create) {
+  creating = create;
+  $("apass2").hidden = !create;
+  $("acctTitle").textContent = create ? "Account banao" : "Login karo";
+  $("ago").textContent = create ? "Account banao" : "Login karo";
+  $("aswitch").textContent = create ? "Pehle se account hai? Login karo" : "Naya account banao";
+  $("apass").value = $("apass2").value = ""; $("err").textContent = "";
+}
+$("aswitch").onclick = () => mode(!creating);
+$("aeye").onclick = () => {
+  const show = $("apass").type === "password";
+  $("apass").type = $("apass2").type = show ? "text" : "password";
+  $("aeye").innerHTML = icon(show ? "eyeOff" : "eye");
+};
+const WHY = {
+  "auth/email-already-in-use": "Yeh ID pehle se kisi ne le li hai. Doosri ID chuno, ya aapki hai to Login karo.",
+  "auth/invalid-credential": "ID ya password galat hai.", "auth/wrong-password": "ID ya password galat hai.",
+  "auth/user-not-found": "ID ya password galat hai.", "auth/invalid-login-credentials": "ID ya password galat hai.",
+  "auth/operation-not-allowed": "Firebase mein Email/Password chalu nahi hai. Authentication, Sign-in method mein Enable karo.",
+  "auth/network-request-failed": "Internet check karo.", "auth/too-many-requests": "Bahut baar try kiya. Thodi der baad karo."
+};
+$("acct").onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  const id = $("aid").value.trim().toLowerCase(), pass = $("apass").value;
+  const say = t => $("err").textContent = t;
+  if (!/^[a-z0-9_]{3,20}$/.test(id)) return say("ID mein 3 se 20 akshar, number ya _ likho. Space nahi.");
+  if (pass.length < 6) return say("Account password kam se kam 6 ka rakho.");
+  if (creating && pass !== $("apass2").value) return say("Dono password match nahi hue.");
+  busy = true; say(creating ? "Account ban raha hai..." : "Login ho raha hai...");
+  try {
+    const auth = firebase.auth(), old = auth.currentUser;
+    let result;
+    // purani chat bachane ke liye: phone ke purane guest user ko hi account bana dete hain
+    if (!creating) result = await auth.signInWithEmailAndPassword(id + MAIL, pass);
+    else if (old && old.isAnonymous) result = await old.linkWithCredential(firebase.auth.EmailAuthProvider.credential(id + MAIL, pass));
+    else result = await auth.createUserWithEmailAndPassword(id + MAIL, pass);
+    mode(true); $("aid").value = "";
+    gate(result.user);
+  } catch (x) { say(WHY[x.code] || x.message); }
+  busy = false;
+};
+$("out2").onclick = async () => {
+  const b = $("out2");
+  if (b.textContent !== "Pakka logout?") { b.textContent = "Pakka logout?"; setTimeout(() => b.textContent = "Account se logout", 3000); return; }
+  b.textContent = "Account se logout";
+  resetForm();
+  await firebase.auth().signOut();
+  mode(false); gate(null);
+};
+try {
+  if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+  $("err").textContent = "Khul raha hai...";
+  let off = null, started = false;
+  off = firebase.auth().onAuthStateChanged(user => { if (started) return; started = true; if (off) off(); $("err").textContent = ""; gate(user); });
+} catch (x) { $("err").textContent = "Internet check karo aur app dobara kholo."; }
+
 // ---- Delete ka time badalna ----
 const saveTtl = v => post(SET + v).catch(x => $("err").textContent = x.message);
 $("ttl").onchange = () => {
@@ -663,8 +748,9 @@ $("login").onsubmit = async e => {
   if (first && first !== password) { resetForm(); $("err").textContent = "Dono match nahi hue. Phir se likho."; return; }
   $("err").textContent = "Khul raha hai...";
   try {
-    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-    uid = (await firebase.auth().signInAnonymously()).user.uid;
+    const user = firebase.auth().currentUser;
+    if (!user || user.isAnonymous) throw new Error("Pehle account banao ya login karo.");
+    uid = user.uid;
     const d = await derive(password);
     key = d.k;
     const db = firebase.firestore(), room = db.collection("rooms").doc(d.room);
