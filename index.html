@@ -134,15 +134,20 @@ header{gap:6px}
 </form>
 <div id="calc" hidden><div id="disp">0</div><div id="keys"></div></div>
 <div id="boot" class="gate">
-  <p id="bootMsg">Khul raha hai...</p>
+  <p id="bootMsg"></p>
   <button type="button" id="retry" hidden onclick="location.reload()">Dobara try karo</button>
 </div>
 <script>
 // Kuch bhi atke to khali screen nahi, wajah likhi aaye
 window.onerror = function (m, src, line) { var b = document.getElementById("bootMsg"); if (b) { b.textContent = "Gadbad: " + m + " (line " + line + ")"; document.getElementById("retry").hidden = false; } };
+// Jaldi khul jaye to kuch na dikhao; sach mein der ho to hi likho, taaki screen khaali na lage
 setTimeout(function () {
   var b = document.getElementById("bootMsg");
-  if (b && b.textContent === "Khul raha hai...") { b.textContent = "Khul nahi raha. Internet check karo, aur dekho ki code poora paste hua hai."; document.getElementById("retry").hidden = false; }
+  if (b && !b.textContent && !document.getElementById("boot").hidden) b.textContent = "Khul raha hai...";
+}, 1200);
+setTimeout(function () {
+  var b = document.getElementById("bootMsg");
+  if (b && document.getElementById("retry").hidden) { b.textContent = "Khul nahi raha. Internet check karo, aur dekho ki code poora paste hua hai."; document.getElementById("retry").hidden = false; }
 }, 12000);
 </script>
 <form id="acct" class="gate" hidden>
